@@ -61,9 +61,10 @@ object Apps {
     val picnic = App("picnic", "Ant Picnic", "Picnic", "picnic", "/picnic", "#F4EFE3", "#B98257", "picnic", offline = true)
     val draft = App("draft", "Draft Battle", "Draft", "draft", "/draft", "#F4E9D4", "#F4E9D4", "draft", offline = true)
     val cells = App("cells", "Cell Survivor", "Cells", "cells", "/cells", "#DFF3EE", "#DFF3EE", "cells", offline = true)
+    val hooks = App("hooks", "Hookmaw", "Hookmaw", "hooks", "/hooks", "#1F2A24", "#1F2A24", "hooks", offline = true)
     val marbles = App("marbles", "Marbles", "Marbles", "marbles", "/marbles", "#4A90D9", "#1E3A5F", "marbles", offline = false)
 
-    private val all = listOf(hub, blackjack, meow, sweets, picnic, draft, cells, marbles)
+    private val all = listOf(hub, blackjack, meow, sweets, picnic, draft, cells, hooks, marbles)
 
     fun byKey(key: String): App? = all.firstOrNull { it.key == key }
 }

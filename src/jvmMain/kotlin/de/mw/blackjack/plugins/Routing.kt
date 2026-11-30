@@ -4,6 +4,7 @@ import de.mw.blackjack.BuildInfo
 
 import de.mw.blackjack.frontend.pages.cellsPage
 import de.mw.blackjack.frontend.pages.draftPage
+import de.mw.blackjack.frontend.pages.hooksPage
 import de.mw.blackjack.frontend.pages.hubPage
 import de.mw.blackjack.frontend.utils.Apps
 import de.mw.blackjack.frontend.pages.lobbyPage
@@ -125,6 +126,7 @@ fun Application.configureRouting() {
                 "picnic" -> call.respondText(picnicPage(), ContentType.Text.Html)
                 "draft" -> call.respondText(draftPage(), ContentType.Text.Html)
                 "cells" -> call.respondText(cellsPage(), ContentType.Text.Html)
+                "hooks" -> call.respondText(hooksPage(), ContentType.Text.Html)
                 "marbles" -> call.respondRedirect("/marbles")
                 else -> call.respondText(hubPage(), ContentType.Text.Html)
             }
@@ -148,6 +150,8 @@ fun Application.configureRouting() {
         get("/draft") { call.respondText(draftPage(), ContentType.Text.Html) }
 
         get("/cells") { call.respondText(cellsPage(), ContentType.Text.Html) }
+
+        get("/hooks") { call.respondText(hooksPage(), ContentType.Text.Html) }
 
         draftApi()
 

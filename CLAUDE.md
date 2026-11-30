@@ -4,10 +4,10 @@ Casino-style blackjack prototype. Quick rounds on a phone, solo or in a shared r
 The same server also hosts a launcher (`/`, `/games`), Marbles (`/marbles`, package
 `de.mw.marbles`), Hide & Meow (`/meow`, `static/meow/`), Sweet Swap (`/sweets`,
 `static/sweets/`), Ant Picnic (`/picnic`, `static/picnic/`), Draft Battle
-(`/draft`, `static/draft/`, rooms in `de.mw.draft`) and Cell Survivor (`/cells`,
-`static/cells/`). Read `README.md`
-first; it covers the stack, the rules and the trade-offs. This file is what a change
-needs to know.
+(`/draft`, `static/draft/`, rooms in `de.mw.draft`), Cell Survivor (`/cells`,
+`static/cells/`) and Hookmaw (`/hooks`, `static/hooks/`, spec in `docs/hooks-spec.md`).
+Read `README.md` first; it covers the stack, the rules and the trade-offs. This file is
+what a change needs to know.
 
 ## Ground rules
 
@@ -60,8 +60,8 @@ needs to know.
   `check:draft`) fights every card against every other card of its rarity on shared
   base armies; none may clearly beat more than two thirds of them. Card strength lives in
   the engine's `POWER` table; after a rules change run `node tools/draft-cards.mjs --tune`
-  and keep what it writes. The Dockerfile runs these checks and `check:cells`, so a
-  failing check stops the deploy.
+  and keep what it writes. The Dockerfile runs these checks, `check:cells` and
+  `check:hooks`, so a failing check stops the deploy.
 - **Cell Survivor's chapters are seeds** (`chapter(n)`), and its difficulty curve is
   set by `check:cells`'s bot: a change to weapons or wave health moves every chapter.
 - **Both canvas games are built for crowds.** No allocations in a frame's hot loops,
@@ -77,6 +77,13 @@ needs to know.
   by `tools/draft-strips.cjs` from the source frames in `assets/sprites`: it anchors every
   pose on the feet and makes red by recolouring blue. The renderer holds each pose a few
   ticks, like drawn animation, rather than bending one picture.
+- **Hookmaw is the one 3D game.** three.js is vendored (`static/vendor/three/`) and
+  imported as `'three'` through the page's import map; `hooksPage.kt` maps every module
+  a load imports to its `?v=` copy, so a new module goes in that map, in `sw.js` and in
+  `tools/hooks-dev.html`'s twin head. The engine is a classic script with no three.js or
+  DOM, seeded, so `check:hooks` plays the page's game; the UI only moves Maw and keeps the
+  save (`hooks.v1`). Interfaces between engine, models, renderer and UI live in
+  `docs/hooks-spec.md`: change them there first.
 - Hide & Meow's track and endless boards share `generate`; endless indices start at
   `ENDLESS_BASE` so the two never hand out the same board.
 
@@ -112,6 +119,7 @@ npm run check:sweets # Sweet Swap levels: bot-calibrated budgets, won from the p
 npm run check:picnic # Ant Picnic levels: each winnable by the order it was built from
 npm run check:draft  # Draft Battle: deterministic battles, the ring, card against card, the bot
 npm run check:cells  # Cell Survivor: seeded chapters and the difficulty curve
+npm run check:hooks  # Hookmaw: seeded engine, the campaign bot, a full crowd stays fast
 npm run check:offline # the service worker's shell: every file exists, every game file is in it
 bash start.sh        # Tailwind, engine bundle, jar, run
 ```

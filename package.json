@@ -11,6 +11,7 @@
     "check:picnic": "node tools/picnic-check.mjs",
     "check:draft": "node tools/draft-check.mjs && node tools/draft-cards.mjs",
     "check:cells": "node tools/cells-check.mjs",
+    "check:hooks": "node tools/hooks-check.mjs",
     "check:offline": "node tools/offline-check.mjs"
   }
 }

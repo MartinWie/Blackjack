@@ -1,8 +1,8 @@
 /**
  * Offline shell. The launcher, solo blackjack and the client games (Hide & Meow, Sweet
- * Swap, Ant Picnic, solo Draft Battle, Cell Survivor) run with no network; shared
+ * Swap, Ant Picnic, solo Draft Battle, Cell Survivor, Hookmaw) run with no network; shared
  * tables, Draft Battle rooms and marbles need the server, but everything the browser needs to *be*
- * the app — stylesheet, scripts, anime.js — is cached here, so a cold
+ * the app — stylesheet, scripts, anime.js, three.js — is cached here, so a cold
  * start on a bad connection is instant and a dropped one lands on /offline instead
  * of the browser's error page.
  */
@@ -16,6 +16,7 @@ const SHELL = [
     '/picnic',
     '/draft',
     '/cells',
+    '/hooks',
     '/offline',
     '/solo',
     '/static/hub.js',
@@ -150,6 +151,13 @@ const SHELL = [
     '/static/cells/img/virus-orange.webp',
     '/static/cells/img/virus-purple.webp',
     '/static/cells/img/virus-red.webp',
+    '/static/hooks/hooks-engine.js',
+    '/static/hooks/hooks-models.js',
+    '/static/hooks/hooks-render.js',
+    '/static/hooks/hooks.js',
+    '/static/hooks/hooks.css',
+    '/static/vendor/three/three.module.min.js',
+    '/static/vendor/three/three.core.js',
     '/static/vendor/engine.js',
     '/static/output.css',
     '/static/vendor/anime.umd.min.js',
@@ -168,6 +176,7 @@ const SHELL = [
     '/static/img/games/picnic-192.png',
     '/static/img/games/draft-192.png',
     '/static/img/games/cells-192.png',
+    '/static/img/games/hooks-192.png',
     '/static/img/games/marbles-192.png',
     '/static/install.js',
     // Home-screen icons and manifests, so an installed game opens with no network at all.
@@ -177,6 +186,7 @@ const SHELL = [
     '/static/img/games/picnic-180.png',
     '/static/img/games/draft-180.png',
     '/static/img/games/cells-180.png',
+    '/static/img/games/hooks-180.png',
     '/manifest/games.webmanifest',
     '/manifest/blackjack.webmanifest',
     '/manifest/meow.webmanifest',
@@ -184,6 +194,7 @@ const SHELL = [
     '/manifest/picnic.webmanifest',
     '/manifest/draft.webmanifest',
     '/manifest/cells.webmanifest',
+    '/manifest/hooks.webmanifest',
 ];
 
 self.addEventListener('install', (event) => {

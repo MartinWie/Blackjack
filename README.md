@@ -14,10 +14,11 @@ The same server hosts more games behind a launcher at `/`:
 | `/picnic` | Ant Picnic, ants eating pixel-art food | offline |
 | `/draft` | Draft Battle, a card draft and an auto-battle with three hearts; solo or in a room | solo offline |
 | `/cells` | Cell Survivor, a white blood cell holding off virus chains | offline |
+| `/hooks` | Hookmaw, a 3D swamp creature that hooks monsters and eats them | offline |
 | `/marbles` | Marbles, realtime multiplayer odd/even (ported from `MarbleGame`) | online |
 
 `/` follows the subdomain: `blackjack.*` opens the lobby, `meow.*`, `sweets.*`, `picnic.*`,
-`draft.*` and `cells.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
+`draft.*`, `cells.*` and `hooks.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
 
 Each game installs to the home screen as its own app: a browser installs one app per origin,
 so every game has a subdomain and a manifest at `/manifest/{app}.webmanifest` (`Apps.kt`).
@@ -35,6 +36,7 @@ npm run check:sweets       # Sweet Swap levels: budgets the bot met, won from th
 npm run check:picnic       # Ant Picnic levels: winnable by their own eating order, seeded
 npm run check:draft        # Draft Battle: deterministic battles, the troop ring, fair seats and cards, a bot that drafts
 npm run check:cells        # Cell Survivor: seeded chapters, the difficulty curve a bot finds, a cheap bullet hell
+npm run check:hooks        # Hookmaw: a seeded engine, the campaign a kiting bot plays, a cheap full crowd
 ```
 
 Phone: `http://<your-mac-ip>:8090` on the same wifi — `start.sh` prints the address.
@@ -299,6 +301,30 @@ look up viruses in a grid of buckets, stats are worked out once per pick, and on
 raise a hit event. The page scales each sprite once to the pixels it is drawn at, keeps
 the dish as one cached layer, and drops its canvas resolution a step on a slow phone.
 
+## Hookmaw
+
+Maw is a round swamp creature, half toad, half troll, with a huge mouth and a rusty chain
+hook over one shoulder. The player only moves it (a joystick wherever the thumb lands, or
+WASD and the arrows); everything else attacks on its own. The hook flies at the nearest
+monster in reach, reels it in and Maw chomps; a monster that dies in Maw's mouth is eaten.
+Every kind feeds one stat for good, with no cap and a little less per bite, and eating
+enough of a kind grows a mutation you can see on Maw (horns, shell plates, bat wings, a fat
+belly and more, three steps each). Between runs the player picks what to carry: the hook
+plus three weapon slots, bought in the shop or dropped by a boss, levelled up to 10 with
+coins. Five islands, each a run: hold out until the timer runs out, beat the boss, open
+the next. Dying ends the run and keeps everything eaten and every coin.
+
+It is the site's one 3D game: three.js 0.187 is vendored in `static/vendor/three/` and
+reaches the page through an import map, so it works offline like the rest. Four files
+split the work (`static/hooks/`): `hooks-engine.js` holds every rule and steps a run at a
+fixed tick with no three.js and no DOM, `hooks-models.js` builds the low-poly creatures,
+`hooks-render.js` draws a run (instanced monsters, a follow camera, the effects, a quality
+step-down) and `hooks.js` is the page: the island map, gear, the loop, input and the save
+(`hooks.v1` in localStorage). `docs/hooks-spec.md` is the contract between them. Because
+the engine is seeded and knows nothing of the screen, `npm run check:hooks` plays the same
+campaign in Node. While working on it, `PORT=8101 node tools/hooks-dev-server.mjs` serves
+the page from the source tree with no jar to rebuild.
+
 ## Deploying
 
 ```bash
@@ -382,6 +408,8 @@ jvmMain/      the server
   resources/static/meow/     Hide & Meow: meow-engine.js (rules, levels), meow-cats.js, meow.js
   resources/static/sweets/   Sweet Swap: sweets-engine.js (rules, levels, bot), sweets.js
   resources/static/picnic/   Ant Picnic: picnic-pics.js, picnic-engine.js, picnic.js
+  resources/static/hooks/    Hookmaw: hooks-engine.js, hooks-models.js, hooks-render.js, hooks.js
+  resources/static/vendor/three/  three.js, for Hookmaw
   resources/static/gift.js   the power-up gift the offline games share
 jsMain/       SoloTable.kt — the browser's handle on a Room; becomes vendor/engine.js
 tools/        solo-session.mjs — plays the offline path headlessly in Node
