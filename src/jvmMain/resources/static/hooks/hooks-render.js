@@ -10,7 +10,7 @@ const TILT = 55 * Math.PI / 180;
 const FOV = 38;
 const PR_STEPS = [2, 1.5, 1.25, 1, 0.8];
 const WATER_Y = -0.12;
-const HALF_W = 4.3, HALF_H = 6;   // metres of ground the camera keeps in view at size 1
+const HALF_W = 7.5, HALF_H = 10.5;  // metres of ground the camera keeps in view at size 1
 
 const THEMES = {
     shore: {sun: 0xffe2b6, sunI: 2.5, sky: 0xfff1dc, gnd: 0x6a5638, hemiI: 1.45, motes: 'pollen', mote: 0xfff2c8},
@@ -1604,7 +1604,7 @@ export function createRenderer(canvas) {
         const aspect = viewW / Math.max(1, viewH) || 1;
         const tv = Math.tan(FOV * Math.PI / 360);
         const grow = size;
-        // Maw about a quarter of a phone's width at the start: ~8.6 m across, ~12 m up.
+        // Maw about an eighth of a phone's width at the start: ~15 m across, ~21 m up.
         let dist = Math.max(HALF_W * grow / (tv * aspect), HALF_H * grow / tv);
         const vx = curRun && curRun.hero.px !== undefined ? (curRun.hero.x - curRun.hero.px) / tick() : 0;
         const vz = curRun && curRun.hero.pz !== undefined ? (curRun.hero.z - curRun.hero.pz) / tick() : 0;
