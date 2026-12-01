@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- Draft Battle dev page: the same head and body as draftPage.kt (keep the two in step), served by
+     tools/game-dev-server.mjs straight from the source tree. Solo only: rooms need the Kotlin server. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#F4E9D4">
+    <title>Draft Battle (dev)</title>
+    <link rel="stylesheet" href="/static/draft/draft.css">
+    <script src="/static/draft/draft-engine.js" defer></script>
+    <script src="/static/draft/draft.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l17 17" stroke="#5B4636" stroke-width="7"/><path d="M8 6l17 17" stroke="#D9E2EC" stroke-width="4"/><path d="M32 6 15 23" stroke="#5B4636" stroke-width="7"/><path d="M32 6 15 23" stroke="#D9E2EC" stroke-width="4"/><path d="M11 26l6-6M23 20l6 6" stroke="#5B4636" stroke-width="4"/><path d="M9 31l5-5M31 31l-5-5" stroke="#8A5A35" stroke-width="4"/></g><circle cx="9" cy="31" r="2.6" fill="#E5484D" stroke="#5B4636" stroke-width="1.4"/><circle cx="31" cy="31" r="2.6" fill="#3E7BEA" stroke="#5B4636" stroke-width="1.4"/></svg><h1>Draft<br><span>Battle</span></h1></div>
+        <div class="rank" id="rank"><strong id="rank-name">Bronze</strong><span id="trophies">0</span></div>
+        <div class="room-tag" id="room-tag" hidden><span>Room</span><b>····</b></div>
+    </div>
+    <section class="screen" id="home">
+        <div class="hero"><div class="hero-art" id="hero-art"></div><p>Pick cards. Grow your army. Win the battle.</p></div>
+        <div class="custom" id="custom" hidden>
+            <h2>Custom match</h2>
+            <div class="steppers">
+                <div class="stepper"><label for="custom-hearts">Hearts</label><div class="stepper-box"><button type="button" class="step" data-for="custom-hearts" data-d="-1" aria-label="Hearts, fewer">−</button><input type="number" class="step-input" id="custom-hearts" min="1" inputmode="numeric"><button type="button" class="step" data-for="custom-hearts" data-d="1" aria-label="Hearts, more">+</button></div></div>
+                <div class="stepper"><label for="custom-picks">Cards a round</label><div class="stepper-box"><button type="button" class="step" data-for="custom-picks" data-d="-1" aria-label="Cards a round, fewer">−</button><input type="number" class="step-input" id="custom-picks" min="1" inputmode="numeric"><button type="button" class="step" data-for="custom-picks" data-d="1" aria-label="Cards a round, more">+</button></div></div>
+            </div>
+            <label class="switch"><input type="checkbox" id="custom-balance"><span class="switch-text"><strong>Catch-up cards</strong><small>Rarer cards for whoever is behind</small></span><span class="switch-knob" aria-hidden="true"></span></label>
+            <div class="row"><button class="mid-btn" id="custom-play">Play the bot</button><button class="mid-btn" id="custom-room">Open a room</button></div>
+            <p class="note">No trophies in custom matches.</p>
+        </div>
+        <div class="friends">
+            <div class="head"><h2>Play a friend</h2><p class="me">You are <button class="name-btn" id="my-name">…</button></p></div>
+            <button class="mid-btn" id="create-room">Open a room</button>
+            <form class="join" id="join-form"><input type="text" class="code-input" id="join-code" maxlength="4" autocomplete="off" autocapitalize="characters" aria-label="Room code" placeholder="CODE"><button type="submit" class="mid-btn">Join</button></form>
+            <p class="note" id="room-note"></p>
+        </div>
+        <button class="big-btn" id="play-bot"><span>Play</span><small id="bot-line">against the camp's best</small></button>
+    </section>
+    <section class="screen" id="lobby" hidden>
+        <div class="lobby-card"><p>Room code</p><strong class="room-code" id="room-code">····</strong><p class="note" id="lobby-note">Waiting for your friend to join…</p><button class="mid-btn" id="share-room">Send the link</button><button class="text-btn" id="leave-lobby">Cancel</button></div>
+    </section>
+    <section class="screen match" id="match" hidden>
+        <div class="side them">
+            <div class="who"><span class="avatar" id="them-avatar"></span><div class="id"><strong id="them-name">Rival</strong><span class="status" id="them-status"></span></div><span class="hearts" id="them-hearts" role="img"></span></div>
+            <div class="army" id="them-army"></div>
+        </div>
+        <div class="stage" id="stage">
+            <div class="draft" id="draft">
+                <div class="round-line"><strong id="round-name">Round 1</strong><span id="pick-line"></span></div>
+                <p class="comeback" id="comeback" hidden></p>
+                <div class="offer" id="offer"></div>
+                <p class="prompt" id="prompt" aria-live="polite"></p>
+            </div>
+            <canvas class="field" id="field" hidden></canvas>
+            <div class="banner" id="banner" aria-live="polite"></div>
+            <div class="panel" id="panel" hidden aria-live="polite"></div>
+        </div>
+        <div class="side you">
+            <div class="army" id="you-army"></div>
+            <div class="who"><span class="avatar" id="you-avatar"></span><div class="id"><strong id="you-name">You</strong><span class="status" id="you-status"></span></div><span class="hearts" id="you-hearts" role="img"></span></div>
+        </div>
+    </section>
+    <div class="toolbar">
+        <button class="tool" id="home-btn" aria-label="Home" data-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/></svg></button>
+        <button class="tool" id="fast-btn" aria-label="Faster" data-label="Faster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6z"/><path d="M12 6l7 6-7 6z"/></svg></button>
+        <button class="tool" id="help-btn" aria-label="Rules" data-label="Rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1 .5-1.5 1.2-1.5 2.3v.5"/><circle cx="12" cy="18.5" r=".6"/></svg></button>
+    </div>
+</div>
+<div class="fly" id="fly"></div>
+<div class="sheet" id="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-label="How to play"><button class="sheet-close" id="sheet-close" aria-label="Close">×</button><div id="sheet-body"></div></div>
+</div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>

@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 @layer base {
+    /* Clearance below the status bar. iPhone Safari draws a tab under its status bar, blurred,
+       and reports no inset for it; a page on the Home Screen gets the real inset. */
+    :root { --top: max(0.75rem, env(safe-area-inset-top)); }
+    @supports (-webkit-touch-callout: none) {
+        @media (orientation: portrait) and (max-width: 600px) { :root { --top: max(62px, calc(env(safe-area-inset-top) + 10px)); } }
+        @media (display-mode: standalone) { :root { --top: max(0.75rem, env(safe-area-inset-top)); } }
+    }
+    html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body {
         background:
             radial-gradient(ellipse at 50% 18%, #12513E 0%, #0B3B2E 45%, #072A20 100%);

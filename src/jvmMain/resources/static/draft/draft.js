@@ -338,6 +338,8 @@
 
     function showScreen(name) {
         for (const s of ['home', 'lobby', 'match']) els[s].hidden = s !== name;
+        document.body.dataset.screen = name;
+        els.homeBtn.hidden = name === 'home';
         els.fastBtn.hidden = name !== 'match';
         els.roomTag.hidden = !(table && table.kind === 'room' && name !== 'home');
         els.rank.hidden = !els.roomTag.hidden;
@@ -383,6 +385,7 @@
     /** The custom panel, once the mage has shown it: its numbers, and Resume for a match on them. */
     function renderCustom() {
         els.custom.hidden = !store.secret;
+        els.home.classList.toggle('with-custom', !!store.secret);
         if (!store.secret) return;
         const rules = customChoice(), s = store.customSolo;
         if (document.activeElement !== els.customHearts) els.customHearts.value = rules.hearts;
@@ -670,7 +673,7 @@
                 els.offer.append(card);
             });
         }
-        say(round === 0 ? `Pick ${plural(need, 'card')} for your army.` : `Your army stays. Add ${need} more ${need === 1 ? 'card' : 'cards'}.`);
+        say(round === 0 ? 'Tap a card to add it.' : 'Your army stays.');
         if (s.turnLeftMs != null) startClock(s.turnLeftMs - (performance.now() - s.at), s.turnMs);
     }
 
@@ -1448,6 +1451,8 @@
         const p = els.panel;
         const key = `${s.seed}:${s.match}:${round}`;
         const wasShown = !p.hidden && p.dataset.key === key;
+        // The panel says what the banner said: the banner makes way.
+        if (!wasShown) els.banner.classList.remove('show');
         p.dataset.key = key;
         p.innerHTML = '';
         const h = document.createElement('h2');
@@ -1537,20 +1542,25 @@
             return `<div><span class="chip big r${c.rarity}"><img src="${artOf(id)}" alt=""></span><p><b>${val ? `${val} ` : ''}${c.name}</b>${RARITY[c.rarity] ? ` <small>${RARITY[c.rarity]}</small>` : ''} ${cardText(id)}</p></div>`;
         }).join('');
         const ring = E.CIRCLE.concat(E.CIRCLE[0]).map((t) => `<img src="${IMG(`${t}-blue`)}" alt="${PLURAL[t]}" title="${PLURAL[t]}">`).join('<span>›</span>');
+        // During a match its own rules, which a custom one changes.
+        const {firstPicks, picks, hearts} = (view && latest && latest.rules) || E.STANDARD;
         openSheet(`<h2>How to play</h2>
-            <p>Every round you add cards to your army: three in the first round, two in each round after. Each pick offers three cards of the same rarity. Your rival drafts at the same time from offers of their own and sees your army only when the battle starts.</p>
-            <p>Your army stays. Round three fights with every card picked in rounds one to three, and troop cards bring more troops the later they are picked.</p>
-            <p>Then the armies march and fight on their own. Lose a battle and you lose a heart; a draw costs nobody a heart. Out of three hearts, out of the match.</p>
-            <p>Whoever is behind is dealt rarer cards, the further behind the rarer, and whoever leads gets plainer ones. The round just fought tips it one step more. A custom match can turn this off.</p>
+            <ol class="steps">
+                <li>Pick ${firstPicks} cards in round one, ${picks} in each round after.</li>
+                <li>Your army stays and grows. Troop cards picked later bring more troops.</li>
+                <li>Your rival drafts at the same time and sees your army only in battle.</li>
+                <li>Armies fight on their own. Lose a battle, lose a heart. ${hearts} hearts each.</li>
+                <li>Behind? Rarer cards. Ahead? Plainer ones.</li>
+            </ol>
             <h3>Who beats whom</h3>
             <div class="ring">${ring}</div>
-            <p>Each troop hits the next one on the ring twice as hard and takes little from it; two steps on it still has the edge. So every army has an answer. The Dragon burns Knights and falls to Archers; Towers stop Goblins and Giants knock them down.</p>
+            <p>Each troop hits the next on the ring twice as hard and still has the edge two steps on. Every army has an answer.</p>
             <h3>Troops</h3><div class="legend">${legend(byKind('troop'))}</div>
-            <h3>Multipliers</h3><p>Every troop has a double (Rare) and a bigger multiplier (Epic). They work on everything you hold, also troops picked later.</p><div class="legend">${legend(byKind('mul'))}</div>
+            <h3>Multipliers</h3><p>A Rare double and a bigger Epic one for every troop. They boost troops picked later too.</p><div class="legend">${legend(byKind('mul'))}</div>
             <h3>Boosts</h3><div class="legend">${legend(byKind('buff'))}</div>
             <h3>Spells</h3><div class="legend">${legend(byKind('spell'))}</div>
             <h3>Buildings</h3><div class="legend">${legend(byKind('def'))}</div>
-            <h3>Ranks</h3><p>Win against the camp's rivals for +${WIN} trophies, lose for −${LOSS}. ${RANKS.map(([n, t]) => `${n} ${t}`).join(' · ')}. Better ranks meet sharper rivals, and from ${RANKS[RICH_FROM][0]} on they draft from rarer cards.</p>
+            <h3>Ranks</h3><p>Against the camp's rivals: win +${WIN} trophies, lose −${LOSS}. ${RANKS.map(([n, t]) => `${n} ${t}`).join(' · ')}. Higher ranks meet sharper rivals; from ${RANKS[RICH_FROM][0]} on they draft rarer cards.</p>
             <div class="mage-secret"><img id="secret-mage" class="${store.secret ? 'lit' : ''}" src="${IMG('mage-blue')}" alt="" draggable="false"><p id="mage-says"></p></div>`);
         armMage();
     }

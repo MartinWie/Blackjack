@@ -1050,7 +1050,7 @@ export function createRenderer(canvas) {
     let heroHit = 0, heroHitRed = false, chompT = 1, swingT = 1, throwT = 1, deadT = -1, mutT = 1, clearT = -1;
     let bossFocusT = 0, bossFocusId = null;
     let trauma = 0;
-    const cam = {x: 0, z: 0, dist: 20, lx: 0, lz: 0, orbit: 0.6};
+    const cam = {x: 0, z: 0, dist: 20, zoom: 0, lx: 0, lz: 0, orbit: 0.6};
     let qMode = 'auto', qLevel = 0, slowAcc = 0, fastAcc = 0, drops = 0, ema = 1 / 60, jitter = 0, coolDown = 1.5;
     let disposed = false;
     let pvKind = null;
@@ -1166,7 +1166,7 @@ export function createRenderer(canvas) {
         if (run) {
             const h = run.hero;
             hs.a = h.angle || 0; hs.move = 0;
-            cam.x = h.x; cam.z = h.z; cam.lx = cam.lz = 0; cam.dist = 0;
+            cam.x = h.x; cam.z = h.z; cam.lx = cam.lz = 0; cam.zoom = 0;
             if (run.parts) { Object.assign(heroMuts, run.parts); applyMuts(hero, heroMuts); patchHero(); }
         }
     }
@@ -1603,9 +1603,11 @@ export function createRenderer(canvas) {
     function updateCamera(dt, tx, tz, size, boss) {
         const aspect = viewW / Math.max(1, viewH) || 1;
         const tv = Math.tan(FOV * Math.PI / 360);
-        const grow = size;
-        // Maw about an eighth of a phone's width at the start: ~15 m across, ~21 m up.
-        let dist = Math.max(HALF_W * grow / (tv * aspect), HALF_H * grow / tv);
+        // Maw about an eighth of a phone's width at the start: ~15 m across, ~21 m up. The fit
+        // follows the view at once; only the zoom (growth, boss, the end) eases, so a resize
+        // never plays as a zoom.
+        const fit = Math.max(HALF_W / (tv * aspect), HALF_H / tv);
+        let zoom = size;
         const vx = curRun && curRun.hero.px !== undefined ? (curRun.hero.x - curRun.hero.px) / tick() : 0;
         const vz = curRun && curRun.hero.pz !== undefined ? (curRun.hero.z - curRun.hero.pz) / tick() : 0;
         cam.lx = damp(cam.lx, vx * 0.3, 3, dt);
@@ -1617,16 +1619,17 @@ export function createRenderer(canvas) {
             if (s) {
                 const w = Math.max(0, Math.min(1, bossFocusT / 0.6, (2.6 - bossFocusT) / 0.5));
                 gx += (s.x - gx) * 0.5 * w; gz += (s.z - gz) * 0.5 * w;
-                dist *= 1 + 0.25 * w;
+                zoom *= 1 + 0.25 * w;
             }
         }
-        if (boss) dist *= 1.12;
-        if (deadT >= 0) dist *= 1 - 0.25 * deadT;
-        if (clearT >= 0) dist *= 1 - 0.12 * Math.min(1, clearT);
-        if (!cam.dist) cam.dist = dist;
+        if (boss) zoom *= 1.12;
+        if (deadT >= 0) zoom *= 1 - 0.25 * deadT;
+        if (clearT >= 0) zoom *= 1 - 0.12 * Math.min(1, clearT);
+        if (!cam.zoom) cam.zoom = zoom;
         cam.x = damp(cam.x, gx, 6, dt);
         cam.z = damp(cam.z, gz, 6, dt);
-        cam.dist = damp(cam.dist, dist, 2.5, dt);
+        cam.zoom = damp(cam.zoom, zoom, 2.5, dt);
+        cam.dist = fit * cam.zoom;
         trauma = Math.max(0, trauma - dt * 1.6);
         const sh = trauma * trauma * 0.55;
         const ox = sh ? (Math.sin(time * 47.3) + Math.sin(time * 23.1)) * 0.5 * sh : 0;
@@ -1714,14 +1717,15 @@ export function createRenderer(canvas) {
         const holder = new THREE.Group();
         sc.add(holder);
         return {scene: sc, camera: pc, floor, holder, kind: null, id: null, hero: null, rig: null, obj: null,
-            fit: true, t: 0, chompT: 1, nextChomp: 2.5, aspect: 0};
+            fit: true, t: 0, chompT: 1, nextChomp: 2.5, aspect: 0,
+            goal: new Float32Array(7), cur: new Float32Array(7), eased: false};
     })();
 
     function preview(kind, id) {
         pv.holder.clear();
         pv.kind = pvKind = kind || null;
         pv.id = id ?? null;
-        pv.rig = null; pv.obj = null; pv.fit = true;
+        pv.rig = null; pv.obj = null; pv.fit = true; pv.eased = false;
         if (!kind) return;
         if (kind === 'monster') {
             try { pv.rig = createRig(id); pv.holder.add(pv.rig.root); } catch (e) { console.warn('hooks-render: preview', e); }
@@ -1747,13 +1751,23 @@ export function createRenderer(canvas) {
         const vf = Math.tan(p.camera.fov * Math.PI / 360);
         const d = r / Math.min(vf, vf * aspect) * 1.08;
         p.camera.aspect = aspect;
-        p.camera.position.set(c.x, c.y + d * 0.35, c.z + d * 0.94);
-        p.camera.lookAt(c.x, c.y - sz.y * 0.05, c.z);
         p.camera.updateProjectionMatrix();
-        p.floor.scale.setScalar(Math.max(sz.x, sz.z) * 1.6);
-        p.floor.position.set(c.x, box.min.y + 0.01, c.z);
+        const g = p.goal;
+        g[0] = c.x; g[1] = c.y + d * 0.35; g[2] = c.z + d * 0.94; g[3] = c.y - sz.y * 0.05; g[4] = Math.max(sz.x, sz.z) * 1.6; g[5] = box.min.y + 0.01; g[6] = c.z;
+        // A new subject or a new view is framed at once; new gear on Maw eases into frame.
+        if (!p.eased || p.aspect !== aspect) p.cur.set(g);
+        p.eased = true;
         p.fit = false;
         p.aspect = aspect;
+    }
+
+    function framePreview(dt) {
+        const p = pv, g = p.goal, c = p.cur;
+        for (let i = 0; i < 7; i++) c[i] = damp(c[i], g[i], 7, dt);
+        p.camera.position.set(c[0], c[1], c[2]);
+        p.camera.lookAt(c[0], c[3], c[6]);
+        p.floor.scale.setScalar(c[4]);
+        p.floor.position.set(c[0], c[5], c[6]);
     }
 
     function drawPreview(dt) {
@@ -1765,6 +1779,7 @@ export function createRenderer(canvas) {
             if (p.nextChomp <= 0) { p.chompT = 0; p.nextChomp = 3 + Math.random() * 2.5; }
         }
         if (p.fit || p.aspect !== viewW / Math.max(1, viewH)) fitPreview();
+        framePreview(dt);
         p.holder.rotation.y = Math.sin(p.t * 0.45) * 0.75 + 0.25;
         anim.t = p.t; anim.walk = 0; anim.attack = 0; anim.hit = 0; anim.dying = 0;
         anim.hooked = false; anim.swing = 0; anim.hookOut = false;
@@ -1776,10 +1791,13 @@ export function createRenderer(canvas) {
 
     // ------------------------------------------------------ public
 
+    let viewDpr = 0;
     function resize() {
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return;
-        viewW = w; viewH = h;
+        // Setting the size clears the drawing buffer: only when it really changed.
+        if (w === viewW && h === viewH && viewDpr === window.devicePixelRatio) { placeOverlay(); return; }
+        viewW = w; viewH = h; viewDpr = window.devicePixelRatio;
         applyPixelRatio();
         camera.aspect = w / h;
         camera.updateProjectionMatrix();

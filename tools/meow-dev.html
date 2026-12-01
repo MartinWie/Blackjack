@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- Hide & Meow dev page: the same head and body as meowPage.kt (keep the two in step), served by
+     tools/game-dev-server.mjs straight from the source tree. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#F7F1EA">
+    <title>Hide &amp; Meow (dev)</title>
+    <link rel="stylesheet" href="/static/meow/meow.css">
+    <script src="/static/meow/meow-engine.js" defer></script>
+    <script src="/static/meow/meow-cats.js" defer></script>
+    <script src="/static/gift.js" defer></script>
+    <script src="/static/meow/meow.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <div class="logo"><img alt="" src="/static/meow/cat.svg"><h1>Hide &amp;<br><span>Meow</span></h1></div>
+        <div class="level-label"><strong id="level">Level 1</strong><span id="difficulty">Easy</span></div>
+    </div>
+    <div class="status">
+        <div class="found"><div class="pill"><i id="pill-fill"></i><b id="pill-text">0/0</b></div></div>
+        <div class="fish" id="fish" aria-label="Fish left"></div>
+    </div>
+    <div class="board" id="board"></div>
+    <div class="message" id="message" aria-live="polite"></div>
+    <div class="toolbar">
+        <button class="tool" id="levels-btn" aria-label="Levels" data-label="Levels"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg></button>
+        <button class="tool" id="restart-btn" aria-label="Restart" data-label="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+        <button class="tool" id="help-btn" aria-label="Rules" data-label="Rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1 .5-1.5 1.2-1.5 2.3v.5"/><circle cx="12" cy="18.5" r=".6"/></svg></button>
+    </div>
+    <div class="powerups" id="powerups"></div>
+</div>
+<div class="sheet" id="sheet" hidden>
+    <div class="sheet-card"><button class="sheet-close" id="sheet-close" aria-label="Close">×</button><div id="sheet-body"></div></div>
+</div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>

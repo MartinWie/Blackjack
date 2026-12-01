@@ -135,7 +135,7 @@
         play: $('play'),
         typeLabel: $('type-label'), lvlNum: $('lvl-num'), counter: $('counter'), counterLabel: $('counter-label'), counterBox: $('counter-box'),
         scoreFill: $('score-fill'), score: $('score'), stars: [...document.querySelectorAll('.scorebar .star')],
-        goals: $('goals'), wrap: $('boardwrap'), board: $('board'), fx: $('fx'), banner: $('banner'),
+        goals: $('goals'), stage: $('stage'), wrap: $('boardwrap'), board: $('board'), fx: $('fx'), banner: $('banner'),
         boosters: $('boosters'), tip: $('tip'),
         levelsBtn: $('levels-btn'), restartBtn: $('restart-btn'), helpBtn: $('help-btn'),
         sheet: $('sheet'), sheetBody: $('sheet-body'), sheetClose: $('sheet-close'),
@@ -191,7 +191,7 @@
         store.last = n;
         save();
         els.overlay.hidden = true;
-        els.board.innerHTML = '<p class="tip" style="padding-top:40%">Baking the level…</p>';
+        els.board.innerHTML = '';
         els.goals.innerHTML = '';
         // Let the page paint first; the bot calibrating a new level takes a moment.
         gen++;
@@ -206,6 +206,8 @@
             rolled = false;
             buildBoard();
             render(E.snapshot(state), {instant: true});
+            // The goals just filled the panel above, which can leave the stage shorter.
+            if (fitCell() !== cell) { buildBoard(); render(E.snapshot(state), {instant: true}); }
             els.typeLabel.textContent = TYPE_LABEL[L.type];
             els.lvlNum.textContent = `Level ${n}`;
             els.counterLabel.textContent = L.type === 'timed' ? 'Time' : 'Moves';
@@ -215,9 +217,14 @@
         }, 30);
     }
 
+    /** The biggest cell that fits the stage; the board also needs 10px below for exit arrows. */
+    function fitCell() {
+        const w = els.stage.clientWidth, h = els.stage.clientHeight - 14;
+        return Math.max(24, Math.min(64, Math.floor(Math.min(w / L.w, h / L.h))));
+    }
+
     function buildBoard() {
-        const max = Math.min(window.innerWidth - 32, 480);
-        cell = Math.floor(max / L.w);
+        cell = fitCell();
         els.board.innerHTML = '';
         els.fx.innerHTML = '';
         els.wrap.style.setProperty('--cell', `${cell}px`);
@@ -752,7 +759,7 @@
         overlay({
             title: ['Sweet!', 'Tasty!', 'Delicious!'][stars - 1] || 'Sweet!', stars,
             text: `${state.score.toLocaleString()} points`,
-            actions: [['Next level', () => openLevel(L.n + 1), true]],
+            actions: [['Next level', () => openLevel(L.n + 1), true], ['Replay', () => openLevel(L.n), false]],
         });
     }
 
@@ -796,7 +803,8 @@
         els.ovGoals.dataset.key = '';
         if (goals) renderGoals(els.ovGoals, E.snapshot(state));
         els.ovActions.innerHTML = '';
-        for (const [label, fn, primary] of actions) {
+        // The primary action leads, big; the rest sit under it.
+        for (const [label, fn, primary] of [...actions].sort((a, b) => b[2] - a[2])) {
             const b = document.createElement('button');
             b.className = 'btn' + (primary ? ' go' : '');
             b.textContent = label;
@@ -856,7 +864,7 @@
         els.tip.classList.toggle('aim', !!aim);
         els.wrap.classList.toggle('aim-hammer', aim === 'hammer');
         els.wrap.classList.toggle('aim-switch', aim === 'switch');
-        els.tip.textContent = aim ? BOOSTERS[aim].aim : 'Swipe or tap two neighbours to swap them';
+        els.tip.textContent = aim ? BOOSTERS[aim].aim : '';
         renderBoosters();
     }
 
@@ -1066,6 +1074,24 @@
         const b = e.target.closest('[data-level]');
         if (b && !b.disabled) { closeSheet(); openLevel(Number(b.dataset.level)); }
     });
+
+    // A board only rescales when its fit really changes (a rotated tablet, a resized window),
+    // never mid-turn; the browser's bars coming and going leave the cell as it is.
+    let fitTimer = null;
+    function refit() {
+        clearTimeout(fitTimer);
+        fitTimer = setTimeout(() => {
+            if (!L || !state || els.board.childElementCount === 0) return;
+            if (busy) { refit(); return; }
+            if (fitCell() === cell) return;
+            clearPick();
+            buildBoard();
+            render(E.snapshot(state), {instant: true});
+        }, 200);
+    }
+    // The stage also changes size without a window resize, when the panel above it grows.
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(refit).observe(els.stage);
+    else window.addEventListener('resize', refit);
 
     openLevel(Math.min(store.last || store.unlocked, store.unlocked));
 })();

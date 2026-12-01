@@ -1,4 +1,5 @@
 :root {
+    --top: max(10px, env(safe-area-inset-top));
     --paper: #FFFBF2;
     --cream: #F4E9D4;
     --ink: #3B2C22;
@@ -16,6 +17,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; color: var(--ink); overflow-x: clip; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 /* a war-camp map: parchment with faint contour lines */
 body {
     min-height: 100dvh;
@@ -31,7 +33,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 
 .wrap {
     margin: 0 auto; max-width: 520px; min-height: 100dvh;
-    padding: max(8px, env(safe-area-inset-top)) 16px max(10px, env(safe-area-inset-bottom));
+    padding: var(--top) 16px max(10px, env(safe-area-inset-bottom));
     display: flex; flex-direction: column; gap: 8px;
 }
 
@@ -50,27 +52,37 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .room-tag { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
 .room-tag span { font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-soft); }
 .room-tag b { font-size: 22px; font-weight: 900; letter-spacing: 3px; }
+/* In a match the header steps back and the table gets the height. */
+body[data-screen="match"] .logo svg { width: 30px; height: 30px; }
+body[data-screen="match"] .logo h1 { font-size: 18px; }
+body[data-screen="match"] .rank strong { font-size: 14px; }
 
 /* --- home ---------------------------------------------------------------- */
 
 .screen { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
-.hero { border-radius: 22px; background: var(--paper); box-shadow: var(--shadow); padding: 14px; text-align: center; }
+/* The actions sit at the foot of the screen, by the thumb; the hero floats in what is left above. */
+#home { justify-content: flex-end; }
+.hero {
+    margin: auto 0; display: flex; flex-direction: column; justify-content: center;
+    border-radius: 22px; background: var(--paper); box-shadow: var(--shadow); padding: 14px; text-align: center;
+}
 .hero-art { display: flex; justify-content: center; align-items: flex-end; gap: 4px; height: 92px; }
-.hero-art img { width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 4px 3px rgba(70, 45, 20, .25)); }
+.hero-art img { width: min(76px, 18vw); height: min(76px, 18vw); object-fit: contain; filter: drop-shadow(0 4px 3px rgba(70, 45, 20, .25)); }
 .hero-art .vs { align-self: center; font-size: 26px; font-weight: 900; color: var(--ink-soft); margin: 0 6px; }
 .hero-art .l img { animation: hop 1.6s ease-in-out infinite; }
 .hero-art .r img { animation: hop 1.6s ease-in-out .8s infinite; }
-.hero p { margin: 8px 0 0; font-size: 15px; font-weight: 800; line-height: 1.35; color: var(--ink-soft); }
+.hero p { margin: 10px 0 0; font-size: 16px; font-weight: 900; line-height: 1.35; color: var(--ink-soft); }
 .big-btn {
-    display: flex; flex-direction: column; align-items: center; padding: 14px; border-radius: 22px;
+    display: flex; flex-direction: column; align-items: center; padding: 16px 14px; border-radius: 22px;
     background: var(--red); color: #fff; box-shadow: 0 5px 0 var(--red-dark), var(--shadow); transition: transform .1s;
 }
-.big-btn span { font-size: 26px; font-weight: 900; }
+.big-btn span { font-size: 28px; font-weight: 900; line-height: 1.1; }
 .big-btn small { font-size: 13px; font-weight: 800; opacity: .9; }
 .big-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--red-dark); }
 .friends { border-radius: 22px; background: var(--paper); box-shadow: var(--shadow); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.friends .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .friends h2 { margin: 0; font-size: 18px; font-weight: 900; }
-.friends .me { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink-soft); }
+.friends .me { margin: 0; font-size: 13px; font-weight: 800; color: var(--ink-soft); }
 .name-btn { font-weight: 900; color: var(--blue); text-decoration: underline dotted; text-underline-offset: 3px; }
 .mid-btn { padding: 11px 16px; border-radius: 16px; background: var(--blue); color: #fff; font-size: 16px; font-weight: 900; box-shadow: 0 4px 0 var(--blue-dark); transition: transform .1s; }
 .mid-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--blue-dark); }
@@ -82,6 +94,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 }
 .note { margin: 0; font-size: 13px; font-weight: 800; color: var(--ink-soft); min-height: 16px; }
 .note.bad { color: var(--red); }
+#room-note:empty { display: none; }
 .text-btn { font-weight: 900; color: var(--ink-soft); padding: 8px; }
 
 .custom { border-radius: 22px; background: var(--paper); box-shadow: var(--shadow), inset 0 0 0 2px rgba(142, 91, 232, .35); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -111,9 +124,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .switch input:checked ~ .switch-knob::after { transform: translateX(18px); }
 .switch input:focus-visible ~ .switch-knob { outline: 3px solid rgba(142, 91, 232, .5); outline-offset: 2px; }
 
-.lobby-card { margin-top: 30px; border-radius: 22px; background: var(--paper); box-shadow: var(--shadow); padding: 22px 16px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.lobby-card { margin: auto 0; border-radius: 22px; background: var(--paper); box-shadow: var(--shadow); padding: 22px 16px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .lobby-card p { margin: 0; font-weight: 800; color: var(--ink-soft); }
 .room-code { font-size: 46px; font-weight: 900; letter-spacing: 10px; color: var(--ink); }
+#share-room { align-self: stretch; padding: 14px 16px; font-size: 18px; }
 
 /* --- match ---------------------------------------------------------------- */
 
@@ -210,7 +224,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .panel h2 { margin: 0; font-size: 26px; font-weight: 900; }
 .panel h2.win { color: var(--blue); } .panel h2.lose { color: var(--red); }
 .panel p { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink-soft); }
-.panel .row { display: flex; gap: 8px; }
+.panel .row { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; margin-top: 4px; }
+.panel .row .mid-btn { align-self: stretch; padding: 14px 16px; font-size: 18px; }
 .panel .delta { font-size: 20px; font-weight: 900; }
 .panel .delta.up { color: var(--green); } .panel .delta.down { color: var(--red); }
 .bar-track { width: 100%; height: 10px; border-radius: 999px; background: rgba(59,44,34,.12); overflow: hidden; }
@@ -241,7 +256,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .sheet { position: fixed; inset: 0; z-index: 30; display: grid; align-items: end; justify-items: center; background: rgba(59, 44, 34, .35); animation: veil-in .3s ease-out both; }
 .sheet.closing { animation: veil-out .28s ease-in both; }
 .sheet-card {
-    position: relative; width: min(520px, 100%); max-height: 82dvh; overflow: auto; padding: 22px 18px max(22px, env(safe-area-inset-bottom));
+    position: relative; width: min(520px, 100%); max-height: min(82dvh, calc(100dvh - var(--top) - 8px)); overflow: auto; padding: 22px 18px max(22px, env(safe-area-inset-bottom));
     border-radius: 26px 26px 0 0; background: var(--cream); box-shadow: 0 -10px 40px rgba(59, 44, 34, .25); animation: slide-up .42s cubic-bezier(.2, .9, .3, 1.05) both;
 }
 .sheet.closing .sheet-card { animation: slide-down .28s cubic-bezier(.5, 0, .9, .5) both; }
@@ -253,6 +268,12 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .legend div { display: flex; align-items: center; gap: 10px; }
 .legend p { margin: 0; font-size: 14px; }
 .legend small { font-size: 11px; font-weight: 900; color: #8E5BE8; text-transform: uppercase; }
+.steps { display: grid; gap: 8px; margin: 0 0 4px; padding: 0; list-style: none; counter-reset: step; }
+.steps li { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; line-height: 1.3; counter-increment: step; }
+.steps li::before {
+    content: counter(step); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 900;
+}
 .ring { display: flex; align-items: center; justify-content: center; gap: 1px; margin: 4px 0 10px; }
 .ring img { width: min(40px, 10vw); height: min(40px, 10vw); object-fit: contain; }
 .ring span { font-size: 16px; font-weight: 900; color: var(--ink-soft); }
@@ -277,6 +298,27 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 @keyframes veil-in { from { background: rgba(59, 44, 34, 0); } }
 @keyframes veil-out { to { background: rgba(59, 44, 34, 0); } }
 
+/* Tall phones: bigger cards and art, so the stage is not an empty field around them. */
+@media (min-height: 820px) and (max-width: 600px) {
+    /* the two armies face off across the card, back to one row when the custom panel needs the room */
+    #home:not(.with-custom) .hero { padding: 22px 14px; }
+    #home:not(.with-custom) .hero-art { height: auto; display: grid; grid-template-columns: repeat(4, 1fr); align-items: end; gap: 0 4px; padding: 0 8px; }
+    #home:not(.with-custom) .hero-art > span { display: grid; place-items: center; }
+    #home:not(.with-custom) .hero-art img { width: min(100px, 21vw); height: min(100px, 21vw); }
+    #home:not(.with-custom) .hero-art > :nth-child(1) { grid-area: 1 / 1; }
+    #home:not(.with-custom) .hero-art > :nth-child(2) { grid-area: 1 / 2; }
+    #home:not(.with-custom) .hero-art .vs { grid-area: 2 / 1 / 3 / 5; margin: 0; font-size: 30px; }
+    #home:not(.with-custom) .hero-art > :nth-child(4) { grid-area: 3 / 3; }
+    #home:not(.with-custom) .hero-art > :nth-child(5) { grid-area: 3 / 4; }
+    .hero p { font-size: 17px; margin-top: 16px; }
+    .offer { min-height: 280px; }
+    .card { aspect-ratio: 3 / 5.4; padding: 10px 6px; }
+    .card .art img { width: 100%; }
+    .card .name { font-size: 15px; }
+    .card .text { font-size: 11.5px; }
+    .round-line strong { font-size: 22px; }
+}
+
 @media (max-height: 700px) {
     .wrap { gap: 6px; }
     .logo svg { width: 32px; height: 32px; }
@@ -292,8 +334,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* iPhone Safari blurs a strip under its status bar and, in a tab, reports no inset for it:
-   the top of the page keeps clear of it. Elsewhere the safe-area padding above holds. */
+/* The top of the page keeps clear of the status bar. iPhone Safari draws a tab under its status
+   bar, blurred, and reports no inset for it; a page on the Home Screen starts below it. */
 @supports (-webkit-touch-callout: none) {
-    .wrap { padding-top: max(28px, env(safe-area-inset-top)); }
+    @media (orientation: portrait) and (max-width: 600px) { :root { --top: max(62px, calc(env(safe-area-inset-top) + 10px)); } }
+    @media (display-mode: standalone) { :root { --top: max(10px, env(safe-area-inset-top)); } }
 }

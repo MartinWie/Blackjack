@@ -37,7 +37,7 @@ fun hubPage(): String = page(
     app = Apps.hub,
     askToInstall = true,
 ) {
-    div(classes = "mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-6 px-4 pb-8 pt-[max(2rem,env(safe-area-inset-top))]") {
+    div(classes = "mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-6 px-4 pb-8 pt-[calc(var(--top)+1.25rem)]") {
         header(classes = "flex items-end justify-between gap-4") {
             div {
                 p(classes = "text-[10px] uppercase tracking-[0.3em] text-gold/70") { +"Pick a game" }

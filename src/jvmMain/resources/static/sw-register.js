@@ -5,3 +5,6 @@ if ('serviceWorker' in navigator) {
         });
     });
 }
+
+// iOS Safari ignores user-scalable=no; a pinch would zoom a game out of its layout.
+document.addEventListener('gesturestart', (e) => e.preventDefault());

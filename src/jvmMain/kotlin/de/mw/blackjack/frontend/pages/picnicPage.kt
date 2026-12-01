@@ -15,8 +15,8 @@ private const val ICON_HELP =
 private const val LOGO_ANT =
     """<svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="#3B2A22" stroke-width="2" stroke-linecap="round" fill="none"><path d="M14 18 6 12M14 22 5 22M15 26 7 32M26 18l8-6M26 22h9M25 26l8 6M17 9l-3-6M23 9l3-6"/></g><ellipse cx="20" cy="12" rx="5" ry="4.5" fill="#E5484D" stroke="#3B2A22" stroke-width="1.5"/><ellipse cx="20" cy="21" rx="4.5" ry="4" fill="#E5484D" stroke="#3B2A22" stroke-width="1.5"/><ellipse cx="20" cy="31" rx="6.5" ry="6" fill="#E5484D" stroke="#3B2A22" stroke-width="1.5"/><circle cx="18" cy="11" r="1.1" fill="#3B2A22"/><circle cx="22" cy="11" r="1.1" fill="#3B2A22"/></svg>"""
 
-private fun DIV.toolButton(id: String, label: String, icon: String) {
-    button(classes = "tool") {
+private fun DIV.hudButton(id: String, label: String, icon: String) {
+    button(classes = "hud-btn") {
         this.id = id
         attributes["aria-label"] = label
         attributes["data-label"] = label
@@ -45,38 +45,36 @@ fun picnicPage(): String = buildString {
         }
         body {
             div(classes = "wrap") {
-                div(classes = "top") {
-                    div(classes = "logo") {
+                div(classes = "hud") {
+                    hudButton("levels-btn", "Levels", ICON_LEVELS)
+                    div(classes = "title") {
                         unsafe { +LOGO_ANT }
-                        h1 { +"Ant"; br(); span { +"Picnic" } }
-                    }
-                    div(classes = "level-label") {
                         strong { id = "level"; +"Level 1" }
-                        span { id = "difficulty"; +"Easy" }
+                        span(classes = "diff") { id = "difficulty"; +"Easy" }
+                        // How much of the plate is eaten.
+                        div(classes = "progress") { span { id = "progress" } }
                     }
+                    hudButton("restart-btn", "Restart", ICON_RESTART)
+                    hudButton("help-btn", "How to play", ICON_HELP)
                 }
-                div(classes = "plate") {
-                    id = "plate"
-                    div(classes = "board") { id = "board" }
-                    // Ants walk in here, in units of the mat, above the picture.
-                    div(classes = "ants") { id = "ants" }
-                    // Every ant carries its block back down here.
-                    div(classes = "hole") { id = "hole" }
+                div(classes = "table") {
+                    div(classes = "plate") {
+                        id = "plate"
+                        div(classes = "board") { id = "board" }
+                        // Ants walk in here, in units of the mat, above the picture.
+                        div(classes = "ants") { id = "ants" }
+                        // Every ant carries its block back down here.
+                        div(classes = "hole") { id = "hole" }
+                        div(classes = "toast") { id = "toast"; attributes["aria-live"] = "polite" }
+                    }
+                    div(classes = "seats") { id = "seats"; attributes["aria-label"] = "Seats for waiting ants" }
                 }
-                div(classes = "seats") { id = "seats"; attributes["aria-label"] = "Seats for waiting ants" }
                 div(classes = "lanes") { id = "lanes" }
-                p(classes = "message") { id = "message"; attributes["aria-live"] = "polite" }
-                // One row: the toolbar, then the power-ups, so the plate gets the height.
-                div(classes = "bar") {
-                    div(classes = "toolbar") {
-                        toolButton("levels-btn", "Levels", ICON_LEVELS)
-                        toolButton("restart-btn", "Restart", ICON_RESTART)
-                        toolButton("help-btn", "Rules", ICON_HELP)
-                    }
-                    div(classes = "powerups") { id = "powerups" }
-                }
+                div(classes = "powerups") { id = "powerups" }
             }
             div(classes = "fly") { id = "fly" }
+            // The end card: won or lost, drawn by picnic.js.
+            div(classes = "result") { id = "result"; hidden = true }
             div(classes = "sheet") {
                 id = "sheet"
                 hidden = true

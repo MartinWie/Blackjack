@@ -23,7 +23,7 @@ fun tablePage(code: String, local: Boolean = false): String = page(
         // the server, the other to a Room compiled into this page.
         attributes["data-mode"] = if (local) "local" else "online"
 
-        header(classes = "flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2") {
+        header(classes = "flex items-center justify-between px-4 pt-[var(--top)] pb-2") {
             a(href = "/blackjack", classes = "rounded-pill bg-black/30 px-3 py-2 text-sm text-chalk/70") { +"Leave" }
             button(classes = "rounded-pill bg-black/30 px-4 py-2 text-center") {
                 id = "share"

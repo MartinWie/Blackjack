@@ -18,20 +18,31 @@
     const IMG = (name) => `/static/cells/img/${name}.webp${BUILD ? `?v=${BUILD}` : ''}`;
     const icon = (id) => `<img src="${IMG(id)}" alt="" draggable="false">`;
 
+    const SVG = (d, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${fill ? 'solid' : 'line'}">${d}</svg>`;
+    const ICON = {
+        play: SVG('<path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/>', true),
+        retry: SVG('<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/>'),
+        lab: SVG('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>'),
+        home: SVG('<path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/>'),
+    };
+
     const $ = (id) => document.getElementById(id);
     const els = {
         coins: $('coins'), home: $('home'), run: $('run'),
-        preview: $('preview'), chapterName: $('chapter-name'), chapterLine: $('chapter-line'), prevCh: $('prev-ch'), nextCh: $('next-ch'), play: $('play'),
-        field: $('field'), progress: $('progress-fill'), chestMarks: $('chests'), core: $('core'), level: $('level'), xp: $('xp-fill'),
+        preview: $('preview'), chapterName: $('chapter-name'), chapterTags: $('chapter-tags'), prevCh: $('prev-ch'), nextCh: $('next-ch'), play: $('play'),
+        field: $('field'), progress: $('progress-fill'), chestMarks: $('chests'), core: $('core'), level: $('level'), lvl: $('lvl'),
         weapons: $('weapons'), ult: $('ult'), ultPct: $('ult-pct'), pause: $('pause'), banner: $('banner'), overlay: $('overlay'),
-        hud: $('hud'), dock: $('dock'), labBtn: $('lab-btn'), helpBtn: $('help-btn'), fastBtn: $('fast-btn'),
+        hud: $('hud'), dock: $('dock'), labBtn: $('lab-btn'), labDot: document.querySelector('#lab-btn .dot'), helpBtn: $('help-btn'), fastBtn: $('fast-btn'),
         sheet: $('sheet'), sheetBody: $('sheet-body'), sheetClose: $('sheet-close'),
     };
 
     // --- store ---------------------------------------------------------------------------
 
+    // A first visit has no save: it skips the home and starts chapter 1.
+    let firstVisit = false;
     function load() {
-        const fresh = {reached: 1, chapter: 1, coins: 0, lab: {attack: 0, cooldown: 0, crit: 0, core: 0}, best: {}, fast: false};
+        const fresh = {reached: 1, chapter: 1, coins: 0, lab: {attack: 0, cooldown: 0, crit: 0, core: 0}, best: {}, fast: false, burstUsed: false};
+        try { firstVisit = localStorage.getItem(STORE_KEY) === null; } catch (_) { /* no storage */ }
         try {
             const saved = JSON.parse(localStorage.getItem(STORE_KEY));
             if (saved && saved.reached >= 1) return {...fresh, ...saved, lab: {...fresh.lab, ...(saved.lab || {})}};
@@ -39,7 +50,7 @@
         return fresh;
     }
     const store = load();
-    const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (_) { /* no storage */ } };
+    const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); return true; } catch (_) { return false; } };
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const calm = () => reduced.matches;
 
@@ -112,12 +123,17 @@
         const ch = E.chapter(n);
         els.chapterName.textContent = `Chapter ${n}`;
         const best = store.best[n];
-        els.chapterLine.textContent = `${ch.cell.kind === 'centre' ? 'You stand in the middle' : 'You guard the bottom'} · ${best === 100 ? 'cleared' : best ? `best ${best}%` : 'new'}`;
+        const unlock = E.UNLOCKS.find(([, at]) => at === n && at > 1);
+        els.chapterTags.innerHTML = best === 100 ? '<span class="tag done">✓ Cleared</span>' : best ? `<span class="tag best">Best ${best}%</span>`
+            : unlock ? `<span class="tag new">${icon(unlock[0])}New weapon</span>` : '<span class="tag new">New</span>';
         els.prevCh.disabled = n <= 1;
         els.nextCh.disabled = n >= store.reached;
+        els.labDot.hidden = !canUpgrade();
         drawPreview(ch);
         loadPics().then(() => { if (els.run.hidden && store.chapter === n) drawPreview(ch); });
     }
+
+    const canUpgrade = () => Object.entries(E.LAB).some(([k, def]) => store.lab[k] < def.max && store.coins >= E.labCost(store.lab[k]));
 
     function drawPreview(ch) {
         const c = els.preview, dpr = Math.min(2, devicePixelRatio || 1);
@@ -131,7 +147,8 @@
         if (g.roundRect) g.roundRect(0, 0, E.W, E.H, 46); else g.rect(0, 0, E.W, E.H);
         g.clip();
         paintDish(g, ch);
-        const hero = pics.hero;
+        const hero = pics.hero, heart = pics.heart, end = ch.path[ch.path.length - 1];
+        if (heart) g.drawImage(heart, end.x - 35, end.y + 6 - 35, 70, (70 * heart.naturalHeight) / heart.naturalWidth);
         if (hero) g.drawImage(hero, ch.cell.x - 34, ch.cell.y - 34, 68, 68);
     }
 
@@ -175,22 +192,23 @@
 
     // --- the run -------------------------------------------------------------------------------
 
-    let run = null, raf = 0, last = 0, acc = 0, paused = false;
+    let run = null, raf = 0, last = 0, acc = 0, paused = false, armTimer = 0;
     let fx = [], shake = 0, dish = null, still = false, layout = null;
+    let armed = null, armedAt = -1, seenLevels = {};
     const SAT = [];
     // Canvas resolution as a share of the device's; lowered a step when frames run long.
     let quality = 1, slow = 0;
 
     async function startRun() {
         const n = store.chapter;
-        await loadPics();
-        run = new E.Run(n, store.lab, Date.now() >>> 0);
-        fx = []; acc = 0; shake = 0; paused = false; still = false; shown = {};
-        dish = null;
         els.home.hidden = true;
         els.run.hidden = false;
-        hideOverlay();
         document.body.classList.add('running');
+        await loadPics();
+        run = new E.Run(n, store.lab, Date.now() >>> 0);
+        fx = []; acc = 0; shake = 0; paused = false; still = false; shown = {}; seenLevels = {}; armedAt = -1;
+        dish = null; layout = null;
+        hideOverlay();
         renderChestMarks();
         banner(`Chapter ${n}`);
         last = performance.now();
@@ -200,6 +218,7 @@
 
     function stopRun() {
         cancelAnimationFrame(raf);
+        clearTimeout(armTimer);
         run = null;
         document.body.classList.remove('running');
         els.run.hidden = true;
@@ -208,7 +227,7 @@
     }
 
     function renderChestMarks() {
-        els.chestMarks.innerHTML = [0.25, 0.5, 1].map((q) => `<i style="left:${q * 100}%" data-q="${q}"></i>`).join('');
+        els.chestMarks.innerHTML = [0.25, 0.5, 1].map((q) => `<i style="left:${q * 100}%;background-image:url('${IMG('chest')}')" data-q="${q}"></i>`).join('');
     }
 
     function frame(now) {
@@ -291,23 +310,34 @@
             case 'chest': {
                 const mark = els.chestMarks.querySelector(`[data-q="${ev.q}"]`);
                 if (mark) mark.classList.add('open');
-                if (ev.q < 1) banner('Chest!');
+                if (ev.q < 1) banner(`${icon('chest')}+${E.coins(run.ch.n, [ev.q], false)}<span class="coin"></span>`, true);
                 break;
             }
         }
     }
 
-    /** Canvas size and the field's place on it; redone on a resize or a change of quality. */
+    // The dish's layout bounds, in world units: the upper edge of the channel's first
+    // switchback (y 70, 33 wide each side) and the bottom of the heart sprite.
+    const FIRST_ROW = 36, REACH = 931;
+
+    /**
+     * Canvas size and the field's place on it; redone on a resize or a change of quality.
+     * The scale follows the width, and the dish hangs from just below the HUD: a viewport that
+     * changes height (Safari's bars) neither zooms nor moves it. It shrinks only when the
+     * heart would sink into the weapon row.
+     */
     function fit() {
         const c = els.field, r = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1) * quality;
         const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
         if (layout && layout.w === w && layout.h === h) return layout;
         if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-        const k = Math.min(w / E.W, h / E.H);
+        const top = els.hud.getBoundingClientRect().bottom - r.top + 12, floor = els.weapons.getBoundingClientRect().top - r.top - 4;
+        const kc = Math.max(0.1, Math.min(r.width / E.W, (floor - top) / (REACH - FIRST_ROW)));
+        const k = kc * dpr;
         dish = null;
         scaled.clear();
         whites.clear();
-        layout = {k, ox: (w - E.W * k) / 2, oy: (h - E.H * k) / 2, w, h};
+        layout = {k, ox: (w - E.W * k) / 2, oy: (top - FIRST_ROW * kc) * dpr, w, h};
         return layout;
     }
 
@@ -424,7 +454,7 @@
         const quiet = calm();
         const heroPose = shake > 0.05 ? 'hero-hurt' : !quiet && (t + 0.4) % 4.5 < 0.14 ? 'hero-blink' : !quiet && t % 3.2 < 1.6 ? 'hero-breathe' : 'hero';
         sprite(heroPose, 66, cell.x, cell.y);
-        const armed = new Map(run.armed);
+        if (armedAt !== run.armedAt) { armed = new Map(run.armed); armedAt = run.armedAt; }
         const sc = armed.get('scalpel');
         if (sc) {
             const R = sc.radius * run.mods.area;
@@ -562,39 +592,55 @@
             els.core.parentElement.setAttribute('aria-label', `Heart: ${v} of ${run.coreMax}`);
             els.core.parentElement.classList.toggle('low', v <= run.coreMax * 0.3);
         });
-        put('level', run.level, (v) => { els.level.textContent = v; });
-        put('xp', Math.min(100, Math.round((run.xp / run.need) * 100)), (v) => { els.xp.style.width = `${v}%`; });
+        put('level', run.level, (v) => {
+            els.level.textContent = v;
+            els.lvl.setAttribute('aria-label', `Level ${v}`);
+            els.lvl.classList.remove('up');
+            void els.lvl.offsetWidth;
+            els.lvl.classList.add('up');
+        });
+        put('xp', Math.min(100, Math.round((run.xp / run.need) * 100)), (v) => { els.lvl.style.setProperty('--xp', `${v}%`); });
         // Floored: the button reads ready only when a tap will fire.
         put('charge', Math.min(100, Math.floor(run.charge * 100)), (v) => {
             const ready = v >= 100;
             els.ult.style.setProperty('--charge', `${v}%`);
             els.ult.classList.toggle('ready', ready);
+            els.ult.classList.toggle('hint', ready && !store.burstUsed);
             els.ult.disabled = !ready;
             els.ultPct.textContent = ready ? 'Burst!' : `${v}%`;
             els.ult.setAttribute('aria-label', ready ? 'Antibody burst, ready' : `Antibody burst, ${v}% charged`);
         });
         put('weapons', run.armedAt, () => {
-            els.weapons.innerHTML = Object.entries(run.weapons).map(([w, l]) => {
-                const evo = run.evolved[w];
-                const name = evo ? E.EVOLVE[w].name : E.WEAPONS[w].name;
-                return `<span class="wpn${evo ? ' evo' : ''}" role="img" aria-label="${name}, level ${l}" style="--t:${TIER[l - 1]}">${icon(w)}<b>${evo ? '★' : l}</b></span>`;
-            }).join('');
+            const ws = Object.entries(run.weapons);
+            let html = '';
+            for (const [w, l] of ws) {
+                const evo = run.evolved[w], key = evo ? 'evo' : l, fresh = seenLevels[w] !== key;
+                seenLevels[w] = key;
+                html += weaponChip(w, l, evo, fresh);
+            }
+            for (let i = ws.length; i < E.MAX_WEAPONS; i++) html += '<span class="wpn empty"></span>';
+            els.weapons.innerHTML = html;
         });
     }
 
-    function banner(text) {
-        els.banner.textContent = text;
+    function weaponChip(w, l, evo, fresh = false) {
+        const name = evo ? E.EVOLVE[w].name : E.WEAPONS[w].name;
+        return `<span class="wpn${evo ? ' evo' : ''}${fresh ? ' fresh' : ''}" role="img" aria-label="${name}, level ${l}" style="--t:${TIER[l - 1]}">${icon(w)}<b>${evo ? '★' : l}</b></span>`;
+    }
+
+    function banner(content, html = false) {
+        if (html) els.banner.innerHTML = content; else els.banner.textContent = content;
         els.banner.classList.remove('show');
         void els.banner.offsetWidth;
         els.banner.classList.add('show');
     }
 
-    // --- level-ups and the end ------------------------------------------------------------------
+    // --- level-ups, pause and the end ------------------------------------------------------------
 
     function offer() {
         if (!els.overlay.hidden) return;
         const cards = run.pending.map((o, i) => {
-            let name, text, tag, colour, art = o.id;
+            let name, text, tag, colour, extra = '';
             if (o.kind === 'evolve') {
                 ({name, text} = E.EVOLVE[o.id]);
                 tag = 'Evolve!';
@@ -604,32 +650,72 @@
                 const has = run.boosts[o.id] || 0;
                 const opens = Object.entries(E.EVOLVE).find(([w, ev]) => ev.boost === o.id && run.weapons[w] && !run.evolved[w]);
                 tag = has ? `Boost ×${has + 1}` : 'Boost';
-                if (opens) text += `. Evolves ${E.WEAPONS[opens[0]].name}`;
+                if (opens) extra = `<em>★ Evolves ${E.WEAPONS[opens[0]].name}</em>`;
                 colour = '#FF8DC8';
             } else {
                 ({name} = E.WEAPONS[o.id]);
                 text = o.kind === 'up' ? E.gains(o.id, o.level) : E.WEAPONS[o.id].text;
-                tag = o.kind === 'new' ? 'New' : o.level === E.MAX_LEVEL ? 'Max level' : `Level ${o.level}`;
+                tag = o.kind === 'new' ? 'New' : o.level === E.MAX_LEVEL ? 'Max' : `Lv ${o.level}`;
                 colour = TIER[o.level - 1];
             }
-            return `<button class="pick ${o.kind}" data-i="${i}" style="--t:${colour}"><span class="tag">${tag}</span>${icon(art)}${o.kind === 'evolve' ? `<i class="star">${icon('evolve')}</i>` : ''}<b>${name}</b><small>${text}</small></button>`;
+            return `<button class="pick ${o.kind}" data-i="${i}" style="--t:${colour};--i:${i}"><span class="tag">${tag}</span>${icon(o.id)}${o.kind === 'evolve' ? `<i class="star">${icon('evolve')}</i>` : ''}<b>${name}</b><small>${text}${extra}</small><span class="key">${i + 1}</span></button>`;
         }).join('');
-        showOverlay(`<div class="choose"><h2 id="overlay-title">Level ${run.level}!</h2><p>Pick one</p><div class="picks">${cards}</div></div>`);
+        showOverlay(`<div class="choose"><div class="choose-head"><span class="lv-badge">${run.level}</span><h2 id="overlay-title">Level up!</h2></div><div class="picks">${cards}</div></div>`, false);
+        // A thumb still on the glass picks nothing: the cards answer after a moment.
+        clearTimeout(armTimer);
+        armTimer = setTimeout(() => {
+            const box = els.overlay.querySelector('.choose');
+            if (!box) return;
+            box.classList.add('armed');
+            if (keyed) box.querySelector('.pick').focus({preventScroll: true});
+        }, calm() ? 250 : 450);
+    }
+
+    function choose(i) {
+        const box = els.overlay.querySelector('.choose.armed');
+        if (!box || !run || !run.pending || !run.pending[i]) return;
+        run.choose(i);
+        hideOverlay();
+        last = performance.now();
     }
 
     /** The overlay is a dialog: the HUD and dock behind it are out of reach until it closes. */
-    function showOverlay(html) {
+    function showOverlay(html, focus = true) {
         els.overlay.innerHTML = html;
         els.overlay.hidden = false;
         for (const el of [els.hud, els.dock]) el.inert = true;
-        const first = els.overlay.querySelector('button');
-        if (first) first.focus();
+        const first = focus && keyed && els.overlay.querySelector('.big-btn');
+        if (first) first.focus({preventScroll: true});
     }
 
     function hideOverlay() {
+        clearTimeout(armTimer);
         els.overlay.hidden = true;
+        els.overlay.innerHTML = '';
         for (const el of [els.hud, els.dock]) el.inert = false;
         still = false;
+    }
+
+    /** What the run has built so far: weapons with their levels, boosts with their stacks. */
+    function build() {
+        const ws = Object.entries(run.weapons).map(([w, l]) => weaponChip(w, l, run.evolved[w])).join('');
+        const bs = Object.entries(run.boosts).map(([b, k]) => `<span class="boost" role="img" aria-label="${E.BOOSTS[b].name} ×${k}">${icon(b)}${k > 1 ? `<b>×${k}</b>` : ''}</span>`).join('');
+        return `<div class="build">${ws}${bs}</div>`;
+    }
+
+    function pause() {
+        if (!run || run.over || run.pending || !els.overlay.hidden) return;
+        paused = true;
+        showOverlay(`<div class="panel"><p class="kicker">Chapter ${run.ch.n}</p><h2 id="overlay-title">Paused</h2>${build()}
+            <button class="big-btn" data-act="resume">${ICON.play}Resume</button>
+            <div class="row"><button class="sub-btn" data-act="quit">Give up</button></div></div>`);
+    }
+
+    function resume() {
+        if (!paused) return;
+        paused = false;
+        hideOverlay();
+        last = performance.now();
     }
 
     /** The end of a run: paid out once, whatever calls it. */
@@ -643,80 +729,115 @@
         store.coins += coins;
         store.best[n] = Math.max(store.best[n] || 0, pct);
         if (won && n === store.reached) store.reached = n + 1;
-        // A win moves the chapter on now, so Home and the Lab show the next one too.
+        // A win moves the chapter on now, so every way out (next, lab, home) lands on the next one.
         if (won) store.chapter = Math.min(store.reached, n + 1);
         save();
-        const title = won ? 'Chapter cleared!' : run.quit ? 'Run abandoned' : 'The heart gave out';
-        showOverlay(`<div class="end ${won ? 'won' : 'lost'}">
-            ${won ? `<img class="chest-art" src="${IMG('chest')}" alt="">` : ''}
-            <h2 id="overlay-title">${title}</h2>
-            <p>${won ? `Chapter ${n} is clean. Chapter ${n + 1} is open.` : `You held out to ${pct}%.`}</p>
-            <div class="coins-won"><span class="coin"></span>+${coins}</div>
-            <div class="row">${won ? '<button class="mid-btn" data-act="next">Next chapter</button>' : '<button class="mid-btn" data-act="retry">Try again</button>'}
-            <button class="text-btn" data-act="lab">Lab</button><button class="text-btn" data-act="home">Home</button></div></div>`);
-        banner(won ? 'Victory!' : 'Defeat');
+        const chests = [0.25, 0.5, 1].map((q) => `<img class="chest${run.chests.includes(q) ? ' got' : ''}" src="${IMG('chest')}" alt="">`).join('');
+        const loot = `<div class="loot" role="img" aria-label="${run.chests.length} of 3 chests, ${coins} coins">${chests}<div class="coins-won"><span class="coin"></span>+${coins}</div></div>`;
+        const ways = `<div class="row"><button class="sub-btn" data-act="lab">${ICON.lab}Lab${canUpgrade() ? '<i class="dot"></i>' : ''}</button>
+            <button class="sub-btn" data-act="home">${ICON.home}Home</button></div>`;
+        let body;
+        if (won) {
+            const unlock = E.UNLOCKS.find(([, at]) => at === store.chapter && at > n);
+            body = `<img class="art" src="${IMG('chest')}" alt=""><p class="kicker">Chapter ${n}</p><h2 id="overlay-title">Cleared!</h2>${loot}
+                ${unlock ? `<div class="unlock">${icon(unlock[0])}New: ${E.WEAPONS[unlock[0]].name}</div>` : ''}
+                <button class="big-btn" data-act="next">${ICON.play}Chapter ${store.chapter}</button>${ways}`;
+        } else {
+            body = `<img class="art" src="${IMG('heart-scared')}" alt=""><p class="kicker">Chapter ${n}</p><h2 id="overlay-title">${run.quit ? 'Run ended' : 'Heart lost'}</h2>
+                <div class="meter" role="img" aria-label="${pct}% cleared"><i style="width:${pct}%"></i><span>${pct}%</span></div>${loot}
+                <button class="big-btn" data-act="retry">${ICON.retry}Try again</button>${ways}`;
+        }
+        showOverlay(`<div class="panel end ${won ? 'won' : 'lost'}">${body}</div>`);
     }
 
     els.overlay.addEventListener('click', (e) => {
         const pick = e.target.closest('.pick');
-        if (pick && run && run.pending) {
-            run.choose(Number(pick.dataset.i));
-            hideOverlay();
-            last = performance.now();
-            return;
-        }
+        if (pick) { choose(Number(pick.dataset.i)); return; }
         const act = e.target.closest('[data-act]');
         if (!act) return;
         const what = act.dataset.act;
-        if (what === 'next') startRun();
-        else if (what === 'retry') startRun();
+        if (what === 'next' || what === 'retry') startRun();
         else if (what === 'home') stopRun();
         else if (what === 'lab') { stopRun(); showLab(); }
-        else if (what === 'resume') { paused = false; hideOverlay(); last = performance.now(); }
+        else if (what === 'resume') resume();
         else if (what === 'quit') { run.over = 'lost'; run.quit = true; run.pending = null; paused = false; hideOverlay(); finish(); }
     });
 
-    // --- lab and rules ---------------------------------------------------------------------------
+    // --- lab and help ---------------------------------------------------------------------------
 
-    function showLab() {
-        const rows = Object.entries(E.LAB).map(([k, def]) => {
-            const lvl = store.lab[k], cost = E.labCost(lvl), maxed = lvl >= def.max;
-            return `<div class="lab-row"><span class="lab-ic">${icon({attack: 'might', cooldown: 'haste', crit: 'crit', core: 'mend'}[k])}</span>
-                <p><b>${def.name} ${lvl}</b>${def.text}</p>
-                <button class="mid-btn" data-buy="${k}" ${maxed || store.coins < cost ? 'disabled' : ''}>${maxed ? 'Max' : `<span class="coin"></span>${cost}`}</button></div>`;
+    // The lab's picture, label and total effect, read off a run built with those levels.
+    const LAB_UI = {
+        attack: ['might', 'Damage', (r) => `+${Math.round((r.mods.dmg - 1) * 100)}%`],
+        cooldown: ['haste', 'Cooldown', (r) => `-${Math.round((1 - r.mods.cd) * 100)}%`],
+        crit: ['crit', 'Crit', (r) => `${Math.round(r.mods.crit * 100)}%`],
+        core: ['mend', 'Heart', (r) => `${r.coreMax}`],
+    };
+
+    function showLab(bumped) {
+        const now = new E.Run(1, store.lab);
+        const tiles = Object.entries(E.LAB).map(([k, def]) => {
+            const lvl = store.lab[k], cost = E.labCost(lvl), maxed = lvl >= def.max, [pic, label, value] = LAB_UI[k];
+            const next = maxed ? '' : `<small>→ ${value(new E.Run(1, {...store.lab, [k]: lvl + 1}))}</small>`;
+            const buy = maxed ? '<button class="buy max" disabled>Max</button>'
+                : `<button class="buy" data-buy="${k}" aria-label="Upgrade ${label} for ${cost} coins" ${store.coins < cost ? 'disabled' : ''}><span class="coin"></span>${cost}</button>`;
+            return `<div class="lab-tile">${icon(pic)}<b>${label}</b><div class="lab-val${bumped === k ? ' bump' : ''}">${value(now)}${next}</div>
+                <div class="pips" role="img" aria-label="Level ${lvl} of ${def.max}"><i style="width:${(lvl / def.max) * 100}%"></i></div>${buy}</div>`;
         }).join('');
-        openSheet(`<h2>Lab</h2><p>Coins from chests and cleared chapters buy upgrades that last.</p><div class="lab">${rows}</div>`);
+        openSheet(`<div class="sheet-head"><h2>Lab</h2><div class="wallet"><span class="coin"></span>${store.coins}</div></div>
+            <div class="lab">${tiles}</div>
+            <button class="big-btn" data-act="play">${ICON.play}Chapter ${store.chapter}</button>`, !bumped);
     }
 
     function showRules() {
-        const weapons = Object.entries(E.WEAPONS).map(([w, d]) => {
+        const steps = [
+            [icon('virus-green'), 'Viruses crawl to the heart'],
+            [icon('hero'), 'Your cell fights alone'],
+            [icon('dna'), 'DNA levels you up'],
+            ['<span class="mini-ult"></span>', 'Tap it when gold'],
+            [icon('chest'), 'Chests pay coins'],
+            [icon('might'), 'Coins buy upgrades'],
+        ].map(([pic, words]) => `<div>${pic}<span>${words}</span></div>`).join('');
+        const recipes = Object.entries(E.WEAPONS).map(([w, d]) => {
             const at = E.UNLOCKS.find(([id]) => id === w)[1], ev = E.EVOLVE[w];
-            return `<div>${icon(w)}<p><b>${d.name}</b> ${d.text}${at > 1 ? ` (from chapter ${at})` : ''}. At level ${E.MAX_LEVEL} with ${E.BOOSTS[ev.boost].name} it evolves into <b>${ev.name}</b>: ${ev.text.toLowerCase()}.</p></div>`;
+            if (at > store.reached) return `<div class="recipe locked"><figure>${icon(w)}<figcaption>${d.name}</figcaption></figure><span class="lock">Chapter ${at}</span></div>`;
+            return `<div class="recipe"><figure>${icon(w)}<i>Lv ${E.MAX_LEVEL}</i><figcaption>${d.name}</figcaption></figure><span class="op">+</span>
+                <figure>${icon(ev.boost)}<figcaption>${E.BOOSTS[ev.boost].name}</figcaption></figure><span class="op">=</span>
+                <figure class="evo">${icon(w)}<figcaption>${ev.name}</figcaption></figure></div>`;
         }).join('');
-        const boosts = Object.entries(E.BOOSTS).map(([b, d]) => `<div>${icon(b)}<p><b>${d.name}</b> ${d.text}.</p></div>`).join('');
-        openSheet(`<h2>How to play</h2>
-            <p>Viruses crawl down the channel towards the heart. Every bit that gets through hurts it; lose the heart and the run is over.</p>
-            <p>Your cell fights on its own. Popped viruses drop DNA; each level up, pick a new weapon, a stronger one, or a boost. Weapons go to level ${E.MAX_LEVEL}, boosts stack without end, and a weapon at its top level with its partner boost evolves.</p>
-            <p>Tap the burst button when it glows to hit every virus at once. Chests at a quarter, half and the end of a chapter pay coins for the lab.</p>
-            <h3>Weapons</h3><div class="legend">${weapons}</div>
-            <h3>Boosts</h3><div class="legend">${boosts}</div>`);
+        openSheet(`<div class="sheet-head"><h2>How to play</h2></div><div class="how">${steps}</div>
+            <h3>Evolve a weapon</h3><div class="recipes">${recipes}</div>`);
     }
 
-    function openSheet(html) {
+    function openSheet(html, focus = true) {
         els.sheetBody.innerHTML = html;
         els.sheet.classList.remove('closing');
         els.sheet.hidden = false;
-        els.sheetClose.focus();
+        if (focus && keyed) els.sheetClose.focus({preventScroll: true});
     }
 
-    function closeSheet() {
-        if (els.sheet.hidden || els.sheet.classList.contains('closing')) return;
+    let afterClose = null;
+    /** `then` runs once the sheet is gone, also when it was already closing. */
+    function closeSheet(then) {
+        if (typeof then === 'function') afterClose = then;
+        if (els.sheet.classList.contains('closing')) return;
+        if (els.sheet.hidden) { runAfterClose(); return; }
         els.sheet.classList.add('closing');
-        setTimeout(() => { els.sheet.hidden = true; els.sheet.classList.remove('closing'); renderHome(); }, 280);
+        setTimeout(() => {
+            els.sheet.hidden = true;
+            els.sheet.classList.remove('closing');
+            renderHome();
+            runAfterClose();
+        }, calm() ? 0 : 280);
+    }
+    function runAfterClose() {
+        const f = afterClose;
+        afterClose = null;
+        if (f) f();
     }
 
     els.sheet.addEventListener('click', (e) => {
         if (e.target === els.sheet) { closeSheet(); return; }
+        if (e.target.closest('[data-act="play"]')) { closeSheet(startRun); return; }
         const buy = e.target.closest('[data-buy]');
         if (!buy) return;
         const k = buy.dataset.buy, cost = E.labCost(store.lab[k]);
@@ -724,10 +845,10 @@
         store.coins -= cost;
         store.lab[k]++;
         save();
-        showLab();
+        showLab(k);
         els.coins.textContent = store.coins;
         const again = els.sheetBody.querySelector(`[data-buy="${k}"]`);
-        if (again && !again.disabled) again.focus();
+        if (keyed && again && !again.disabled) again.focus({preventScroll: true});
     });
 
     // --- input --------------------------------------------------------------------------------------
@@ -741,15 +862,13 @@
         if (!run.ultimate()) return;
         run.events.slice(from).forEach(collect);
         still = false;
+        if (!store.burstUsed) { store.burstUsed = true; save(); }
+        els.ult.classList.remove('hint');
         banner('Antibody burst!');
     }
     els.ult.addEventListener('click', burst);
-    els.pause.addEventListener('click', () => {
-        if (!run || run.over || run.pending) return;
-        paused = true;
-        showOverlay(`<div class="end"><h2 id="overlay-title">Paused</h2><div class="row"><button class="mid-btn" data-act="resume">Resume</button><button class="text-btn" data-act="quit">Give up</button></div></div>`);
-    });
-    els.labBtn.addEventListener('click', showLab);
+    els.pause.addEventListener('click', pause);
+    els.labBtn.addEventListener('click', () => showLab());
     els.helpBtn.addEventListener('click', showRules);
     els.fastBtn.addEventListener('click', () => {
         store.fast = !store.fast;
@@ -757,17 +876,25 @@
         els.fastBtn.classList.toggle('on', store.fast);
         els.fastBtn.setAttribute('aria-pressed', String(store.fast));
     });
-    els.sheetClose.addEventListener('click', closeSheet);
+    els.sheetClose.addEventListener('click', () => closeSheet());
+    // Focus moves to a new dialog only for keyboard players; on glass it would draw a ring.
+    let keyed = false;
+    document.addEventListener('pointerdown', () => { keyed = false; }, true);
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeSheet();
-        // Space fires the burst, but never a focused button's own click or a held key.
-        if (e.key === ' ' && run && !e.repeat && els.overlay.hidden && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); burst(); }
+        keyed = true;
+        if (!els.sheet.hidden) { if (e.key === 'Escape') closeSheet(); return; }
+        if (!run || e.repeat) return;
+        if (e.key === 'Escape' || e.key === 'p') { if (paused) resume(); else pause(); return; }
+        if (run.pending && /^[1-3]$/.test(e.key)) { choose(Number(e.key) - 1); return; }
+        // Space fires the burst, but never a focused button's own click.
+        if (e.key === ' ' && els.overlay.hidden && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); burst(); }
     });
     // Leaving the tab pauses the run; coming back keeps it paused until you resume.
-    document.addEventListener('visibilitychange', () => { if (document.hidden && run && !run.over && !run.pending && els.overlay.hidden) els.pause.click(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
     window.addEventListener('resize', () => { layout = null; if (!run) renderHome(); else still = false; });
 
     els.fastBtn.classList.toggle('on', store.fast);
     els.fastBtn.setAttribute('aria-pressed', String(store.fast));
-    renderHome();
+    // Straight into chapter 1 once; a browser that can't keep the save gets Home instead.
+    if (firstVisit && save()) startRun(); else renderHome();
 })();

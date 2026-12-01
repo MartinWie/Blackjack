@@ -622,7 +622,7 @@
         for (const [difficulty, count] of E.LADDER) {
             if (start > store.unlocked) break;
             const end = count === Infinity ? Math.max(start + E.BAND - 1, store.unlocked + 6) : start + count - 1;
-            html += `<h3>${DIFFICULTY[difficulty]} · ${start}–${count === Infinity ? '∞' : end}</h3><div class="level-grid">`;
+            html += `<h3>${DIFFICULTY[difficulty]} · ${start}-${count === Infinity ? '∞' : end}</h3><div class="level-grid">`;
             for (let l = start; l <= end; l++) {
                 const cls = store.mode === 'track' && l === store.level ? 'current' : l < store.unlocked ? 'solved' : '';
                 html += `<button data-level="${l}" class="${cls}" ${l > store.unlocked ? 'disabled' : ''}>${l}</button>`;

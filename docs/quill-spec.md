@@ -325,6 +325,10 @@ Details as implemented (renderer agent):
   new room is built `ROOM_H + 2 + 8` m further up (an 8 m garden path between); the camera
   scrolls there in 1.15 s while Quillby is drawn walking up the path, and the new room's
   critters pop in (bosses and minis drop from the sky) once it arrives.
+- A resize (a Safari toolbar showing or hiding, a rotation) never zooms: the eased distance
+  is refit with the aspect, so the world keeps its scale that frame; when only the height
+  changes the world keeps its place on screen and eases to the new framing. `resize()`
+  draws again at once, so no frame shows a cleared or stretched canvas.
 - Reads from the engine: room changes by `run.room` identity (owl rooms repeat an index),
   `room.stage` for the look; `hero.radius` (Quillby drawn 1.2x larger), `inv` (blinks),
   `shield`; enemy `state` (`windup` glows and shows a lane for `dash`/`charge` moves,
@@ -347,7 +351,7 @@ Screens: home (chapter select with best room reached), gear (weapon, armour, two
 buddy; shop; level ups; a live 3D preview of Quillby), run (HUD: health, level and XP
 bar, room n/15, coins; joystick; pause), level-up picker (three big skill cards, the run
 paused), owl room choice, results (rooms cleared, coins, gear found, skills of the run),
-rules sheet. Save in localStorage `quill.v1` with Hookmaw's safety: re-read before every
+help sheet. Save in localStorage `quill.v1` with Hookmaw's safety: re-read before every
 change, a hidden tab's run saved as a pending entry with its run id, banked once.
 Registration in the house style like Hookmaw: route `/quill`, app key `quill`, hub card,
 icons `static/img/games/quill-*.png` rendered from the 3D hero, offline in `sw.js`.
@@ -371,6 +375,16 @@ As built (UI agent):
 - Save `quill.v1`: `{v: 1, coins, gear: {id: level}, worn: {weapon, armor, rings: [id|null, id|null],
   buddy}, best: {chapterId: highest room reached}, cleared: {chapterId: times}, reached
   (highest chapter open, 0-based), chapter (selected), runs, pending, settled, toured}`.
+  `toured` means the controls were learned: Quillby moved, then stood still a moment.
+- First open (no runs, nothing cleared) starts chapter 1 at once, no home screen and no
+  sheet; until `toured`, a ghost thumb at the bottom shows "Drag to move", then "Let go to
+  shoot" (keycaps on a desktop) and leaves. The gate and owl pills show on the first three
+  runs. Help opens only when asked for: the map's "?" or Help on the pause screen.
+- A won chapter selects the next one (`chapter = reached`), so every path after a win (the
+  results' big button, Gear then Play, the map then Play) plays the next chapter. The
+  results' buttons carry the chapter they play; Replay is the small one.
+- Gear is a grid per tab (bag, shop); a tile opens a sheet with what the piece does now
+  and next and its one or two buttons, while the preview shows Quillby wearing it.
   `pending` is `{id, chapter, coins, drops, room}`; coins are banked minus what a settled
   entry of the same run already banked, gear and best room are sets and maxima.
 

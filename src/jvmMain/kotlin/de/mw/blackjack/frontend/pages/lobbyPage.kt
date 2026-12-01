@@ -9,7 +9,7 @@ fun lobbyPage(playerName: String): String = page(
     pageTitle = "Blackjack",
     scripts = listOf("/static/bank.js", "/static/lobby.js"),
 ) {
-    div(classes = "mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-6 px-5 pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]") {
+    div(classes = "mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-6 px-5 pb-8 pt-[calc(var(--top)+0.75rem)]") {
         header(classes = "flex items-center justify-between") {
             div(classes = "flex items-center gap-3") {
                 img(alt = "", src = asset("/static/img/icon-192.png"), classes = "h-12 w-12 shrink-0 rounded-md shadow-lg sm:h-14 sm:w-14")

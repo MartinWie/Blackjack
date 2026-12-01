@@ -43,36 +43,41 @@ fun sweetsPage(): String = buildString {
         body {
             section(classes = "screen") {
                 id = "play"
-                div(classes = "hud") {
+                div(classes = "topbar") {
+                    div(classes = "side") { toolButton("levels-btn", "Levels", ICON_LEVELS) }
                     div(classes = "lvl") {
-                        small { id = "type-label" }
                         strong { id = "lvl-num" }
+                        small { id = "type-label" }
                     }
+                    div(classes = "side end") {
+                        toolButton("restart-btn", "Restart", ICON_RESTART)
+                        toolButton("help-btn", "Rules", ICON_HELP)
+                    }
+                }
+                div(classes = "panel") {
                     div(classes = "counter") {
                         id = "counter-box"
                         span { id = "counter-label"; +"Moves" }
                         b { id = "counter" }
                     }
+                    div(classes = "goals") { id = "goals" }
+                    div(classes = "scorebar") {
+                        i { id = "score-fill" }
+                        repeat(3) { span(classes = "star") { +"★" } }
+                        b { id = "score"; +"0" }
+                    }
                 }
-                div(classes = "scorebar") {
-                    i { id = "score-fill" }
-                    repeat(3) { span(classes = "star") { +"★" } }
-                    b { id = "score"; +"0" }
-                }
-                div(classes = "goals") { id = "goals" }
-                div(classes = "boardwrap") {
-                    id = "boardwrap"
-                    div(classes = "board") { id = "board" }
-                    div(classes = "fx") { id = "fx" }
-                    div(classes = "banner") { id = "banner" }
-                }
-                div(classes = "toolbar") {
-                    toolButton("levels-btn", "Levels", ICON_LEVELS)
-                    toolButton("restart-btn", "Restart", ICON_RESTART)
-                    toolButton("help-btn", "Rules", ICON_HELP)
+                div(classes = "stage") {
+                    id = "stage"
+                    div(classes = "boardwrap") {
+                        id = "boardwrap"
+                        div(classes = "board") { id = "board" }
+                        div(classes = "fx") { id = "fx" }
+                        div(classes = "banner") { id = "banner" }
+                    }
+                    p(classes = "tip") { id = "tip" }
                 }
                 div(classes = "boosters") { id = "boosters" }
-                p(classes = "tip") { id = "tip"; +"Swipe or tap two neighbours to swap them" }
             }
             div(classes = "overlay") {
                 id = "overlay"

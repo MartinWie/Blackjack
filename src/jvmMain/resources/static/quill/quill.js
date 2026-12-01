@@ -1,7 +1,7 @@
 /**
  * Quillby page. Rules live in `quill-engine.js` (window.QuillEngine); the renderer draws a
  * run in 3D. This file builds the screens (garden map, gear, the run, level ups, the owl,
- * results, rules), reads the thumb and the keys, keeps the save and runs the fixed-tick loop.
+ * results, help), reads the thumb and the keys, keeps the save and runs the fixed-tick loop.
  */
 import {createRenderer} from './quill-render.js';
 import * as Models from './quill-models.js';
@@ -26,7 +26,6 @@ const STARTER = {
     armor: E.START_LOADOUT?.armor?.id || gearOf('armor')[0],
 };
 const SLOT_NAME = {weapon: 'Weapon', armor: 'Armour', ring: 'Ring', buddy: 'Buddy'};
-const SLOT_GROUP = {weapon: 'Weapons', armor: 'Armour', ring: 'Rings', buddy: 'Buddies'};
 
 // --- save ------------------------------------------------------------------------------------
 
@@ -146,12 +145,14 @@ function source(id) {
     const g = E.GEAR[id];
     const shopAt = typeof g.shop === 'number' ? g.shop : -1;
     const open = shopAt >= 0 && clearedCount() >= shopAt;
-    let boss = null, chapterNo = 0;
+    let boss = null, bossId = null, chapterNo = 0;
     if (g.drop) {
         const i = CH.findIndex((c) => c.boss === g.drop || c.id === g.drop);
-        if (i >= 0) { boss = E.ENEMIES[CH[i].boss]; chapterNo = i + 1; } else boss = E.ENEMIES[g.drop] || null;
+        bossId = i >= 0 ? CH[i].boss : g.drop;
+        boss = E.ENEMIES[bossId] || null;
+        if (i >= 0) chapterNo = i + 1;
     }
-    return {open, shopAt, boss, chapterNo};
+    return {open, shopAt, boss, bossId, chapterNo};
 }
 
 // --- pictures -------------------------------------------------------------------------------
@@ -178,17 +179,38 @@ function warmIcons() {
     idle(next);
 }
 
+const svg = (body, cls = '') => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 const SVG = {
-    home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/></svg>',
-    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 3 6 6 6 10a6 6 0 0 1-12 0c0-4 2-7 6-10z"/><path d="M12 9v11"/><path d="M12 14l-3-2M12 12l3-2"/></svg>',
-    help: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1 .5-1.5 1.2-1.5 2.3v.5"/><circle cx="12" cy="18.5" r=".6"/></svg>',
-    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>',
-    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    help: svg('<path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1 .5-1.5 1.2-1.5 2.3v.5"/><circle cx="12" cy="18.5" r=".6"/>'),
+    pause: svg('<path d="M9 6v12M15 6v12"/>'),
+    back: svg('<path d="M15 5l-7 7 7 7"/>'),
+    lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    bag: svg('<path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8"/><path d="M5 10a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><path d="M9 13.5h6"/>'),
+    map: svg('<path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/>'),
+    replay: svg('<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4.5 4.5v4h4"/>'),
+    flag: svg('<path d="M6 21V4"/><path d="M6 4.5h11l-2.5 4 2.5 4H6"/>'),
+    check: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+    up: svg('<path d="M12 19V6M6 11.5 12 5.5l6 6"/>'),
+    swap: svg('<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>'),
+    bug: svg('<ellipse cx="12" cy="14.5" rx="5" ry="6"/><path d="M12 8.5v12M9.5 6.5 8 4.5M14.5 6.5 16 4.5M7 12H3.5M20.5 12H17M7 17.5l-3 1.5M17 17.5l3 1.5"/>'),
+    clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    star: svg('<path d="M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.8L12 16.5l-5.1 2.8 1.1-5.8-4.3-4 5.8-.7z"/>'),
+};
+const PLAY = '<svg class="play-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.9l10.6-6.8a1 1 0 0 0 0-1.7L9.5 4.3A1 1 0 0 0 8 5.2z"/></svg>';
+// Stat chips: one picture per number.
+const STAT = {
+    hp: svg('<path d="M12 20C6 15.5 3 12.4 3 8.6A4.6 4.6 0 0 1 12 6.4a4.6 4.6 0 0 1 9 2.2C21 12.4 18 15.5 12 20z"/>', 'st-hp'),
+    dmg: svg('<path d="M4.5 19.5 17 7"/><path d="M13 5.5l6.5-1.5L18 10.5z"/><path d="M4.5 16v3.5H8"/>', 'st-dmg'),
+    rate: svg('<path d="M13.5 3 6 13.5h5.5L10.5 21 18 10.5h-5.5z"/>', 'st-rate'),
+    crit: svg('<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>', 'st-crit'),
+    guard: svg('<path d="M12 3.5l7 2.8v5.5c0 4.4-2.9 7.4-7 8.9-4.1-1.5-7-4.5-7-8.9V6.3z"/>', 'st-guard'),
+    dodge: svg('<path d="M20 4C11 5 6.5 9.5 5.5 18.5L4 20.5"/><path d="M20 4c-1 8-6 12.5-14 14.5"/><path d="M9.5 13.5 14 9"/>', 'st-dodge'),
 };
 const HEART = '<svg class="heart" viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C5 15.6 1.5 12 1.5 7.4A5.4 5.4 0 0 1 12 4.6a5.4 5.4 0 0 1 10.5 2.8C22.5 12 19 15.6 12 21z"/><path class="shine" d="M5.2 6.6a2.4 2.4 0 0 1 2.6-2"/></svg>';
+const FEATHER = '<svg class="feather" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3C11 4 6 9 5 18l-2 3"/><path d="M20 3c-1 8-6 13-14 15"/><path d="M9 13l5-5M8 16l3-1"/></svg>';
 const GATE = '<svg class="gate-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 18V8a7 7 0 0 1 14 0v10"/><path d="M7 18v-8M10 18V6.5M13 18v-8"/></svg>';
-const UP = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>';
+const OWL_FACE = `<svg class="owl-face" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9 4.5 3.5l3.8 2.7h7.4l3.8-2.7-1 5.5v5.5a7 7 0 0 1-13 0z" fill="#9C8466" stroke="#3B2718" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="9" cy="11" r="3.1" fill="#FFF5DC"/><circle cx="15" cy="11" r="3.1" fill="#FFF5DC"/><circle cx="9.2" cy="11.2" r="1.5" fill="#2A1C12"/><circle cx="14.8" cy="11.2" r="1.5" fill="#2A1C12"/><path d="M11 14.2l1 2 1-2z" fill="#F2B544"/></svg>`;
 const LOGO = `<svg viewBox="0 0 48 48" aria-hidden="true">
 <path d="M5 31 2 24l6-2.5L5.5 15l7 .5L12 8l6.5 3.5L21 4l4.5 6L31 5l1.5 7.5 7-1-1 7.5 6.5 2.5-4 6.5z" fill="#8A5A36" stroke="#3B2718" stroke-width="2" stroke-linejoin="round"/>
 <path d="M12 15l3 4M21 10l1 5M31 11l-2 5M39 18l-4 3" stroke="#5E3B22" stroke-width="1.6" stroke-linecap="round"/>
@@ -213,44 +235,47 @@ const OWL = `<svg class="owl" viewBox="0 0 120 120" aria-hidden="true">
 <path d="M56 60l4 8 4-8z" fill="#F2B544" stroke="#3B2718" stroke-width="2" stroke-linejoin="round"/>
 <path d="M48 101l-3 6M54 102v6M66 102v6M72 101l3 6" stroke="#E09A3A" stroke-width="3" stroke-linecap="round"/></svg>`;
 
+const coinTag = (n) => `<span class="coin"></span>${n}`;
+/** The big button of a screen: a play triangle, a word and what it plays. */
+const bigBtn = (act, word, sub, extra = '') => `<button class="big-btn" ${act}>${PLAY}<span class="bb-txt"><b>${word}</b>${sub === null ? '<small data-play-sub></small>' : sub ? `<small>${esc(sub)}</small>` : ''}</span>${extra}</button>`;
+const chapLine = (i) => `Chapter ${i + 1} · ${CH[i].name}`;
+
 // --- the page ---------------------------------------------------------------------------------
 
 const app = $('app');
 app.innerHTML = `
 <div class="wrap" id="wrap">
-  <header class="top">
-    <div class="logo">${LOGO}<h1>Quill<span>by</span></h1></div>
-    <div class="wallet" aria-label="Coins"><span class="coin"></span><strong id="coins">0</strong></div>
-  </header>
   <section class="screen" id="home">
-    <div class="card map-card">
-      <svg class="map" id="map" viewBox="0 0 360 440" role="group" aria-label="Chapters"></svg>
-    </div>
+    <header class="bar">
+      <a href="/games" class="tool" aria-label="All games">${SVG.back}</a>
+      <div class="logo">${LOGO}<h1>Quill<span>by</span></h1></div>
+      <div class="wallet" aria-label="Coins"><span class="coin"></span><strong data-coins>0</strong></div>
+      <button class="tool" data-act="rules" aria-label="How to play">${SVG.help}</button>
+    </header>
+    <div class="map-card"><svg class="map" id="map" viewBox="0 0 360 440" role="group" aria-label="Chapters"></svg></div>
     <div class="card chap" id="chap" aria-live="polite"></div>
-    <button class="big-btn" id="play" data-act="play"><span>Play</span><small id="play-sub"></small></button>
-    <nav class="toolbar">
-      <a href="/games" class="tool" aria-label="Games" data-label="Games">${SVG.home}</a>
-      <button class="tool" data-act="gear" aria-label="Gear" data-label="Gear">${SVG.gear}</button>
-      <button class="tool" data-act="rules" aria-label="Rules" data-label="Rules">${SVG.help}</button>
-    </nav>
+    <div class="dock">
+      <button class="side-btn" data-act="gear" aria-label="Gear">${SVG.bag}<small>Gear</small><i class="badge" data-gear-dot hidden></i></button>
+      ${bigBtn('data-act="play"', 'Play', null)}
+    </div>
   </section>
   <section class="screen" id="gear" hidden>
+    <header class="bar">
+      <button class="tool" data-act="home" aria-label="Back to the map">${SVG.back}</button>
+      <h1 class="bar-title">Gear</h1>
+      <div class="wallet" aria-label="Coins"><span class="coin"></span><strong data-coins>0</strong></div>
+    </header>
     <div class="card preview" id="preview-box">
       <div class="preview-host" id="preview-host"></div>
-      <div class="preview-tag"><b>Quillby</b></div>
       <div class="statline" id="statline"></div>
     </div>
     <div class="slots" id="slots"></div>
     <div class="tabs" role="tablist">
-      <button role="tab" data-tab="bag">Bag</button>
-      <button role="tab" data-tab="shop">Shop</button>
+      <button role="tab" data-tab="bag">${SVG.bag}<span>Bag</span></button>
+      <button role="tab" data-tab="shop"><span class="coin"></span><span>Shop</span><i class="badge" data-shop-dot hidden></i></button>
     </div>
     <div class="panel" id="panel"></div>
-    <nav class="toolbar">
-      <button class="tool" data-act="home" aria-label="Chapters" data-label="Chapters">${SVG.back}</button>
-      <button class="mid-btn go" data-act="play">Play chapter <span id="gear-chap"></span></button>
-      <button class="tool" data-act="rules" aria-label="Rules" data-label="Rules">${SVG.help}</button>
-    </nav>
+    <div class="dock">${bigBtn('data-act="play"', 'Play', null)}</div>
   </section>
 </div>
 <section class="run" id="run" hidden>
@@ -258,40 +283,45 @@ app.innerHTML = `
   <div class="hurt" id="hurt"></div>
   <div class="hud" id="hud">
     <div class="hud-row">
-      <div class="lv" id="lv" aria-label="Level"><b id="lv-n">1</b></div>
-      <div class="xp" role="progressbar" aria-label="Experience"><i id="xp-fill"></i></div>
+      <div class="hp" id="hp" role="progressbar" aria-label="Health">${HEART}<div class="hp-bar" id="hp-bar"><i class="hp-fill" id="hp-fill"></i><b id="hp-text"></b></div></div>
       <span class="chip" id="coin-chip" aria-label="Coins"><span class="coin"></span><b id="run-coins">0</b></span>
-      <button class="tool small" id="pause-btn" data-act="pause" aria-label="Pause" data-label="Pause">${SVG.pause}</button>
+      <button class="tool small" id="pause-btn" data-act="pause" aria-label="Pause">${SVG.pause}</button>
     </div>
     <div class="hud-row">
-      <div class="hp" id="hp" role="progressbar" aria-label="Health">${HEART}<div class="hp-bar" id="hp-bar"><i class="hp-fill" id="hp-fill"></i><b id="hp-text"></b></div></div>
-      <span class="chip room" id="room-chip">${GATE}<b id="room">Room 1</b><small>/${ROOMS}</small></span>
+      <div class="lv" id="lv" aria-label="Level"><b id="lv-n">1</b></div>
+      <div class="xp" role="progressbar" aria-label="Experience"><i id="xp-fill"></i></div>
+      <span class="chip room" id="room-chip" aria-label="Room">${GATE}<b id="room">1</b><small>/${ROOMS}</small></span>
     </div>
     <div class="boss" id="boss" hidden><span id="boss-name"></span><div class="boss-bar"><i id="boss-fill"></i></div></div>
   </div>
-  <div class="gate-hint" id="gate-hint" hidden>${UP}<span id="gate-hint-text">Gate open</span></div>
+  <div class="way" id="way" hidden><span id="way-ic"></span><b id="way-text"></b></div>
   <div class="banner" id="banner" aria-live="polite"></div>
-  <div class="hint" id="hint"></div>
+  <div class="coach" id="coach" hidden>
+    <span class="ghost" aria-hidden="true"><i class="g-ring"></i><i class="g-thumb"></i>
+      <span class="g-keys"><i>W</i><i>A</i><i>S</i><i>D</i></span><span class="g-quills"><i></i><i></i><i></i></span></span>
+    <b id="coach-text"></b>
+  </div>
   <div class="stick" id="stick" hidden><i class="knob" id="knob"></i></div>
   <div class="overlay" id="overlay" hidden></div>
 </section>
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-card" role="dialog" aria-modal="true">
-    <button class="sheet-close" data-act="close-sheet" aria-label="Close">×</button>
+    <button class="sheet-close" data-act="close-sheet" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <div id="sheet-body"></div>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>`;
 
 const els = {
-    wrap: $('wrap'), coins: $('coins'), home: $('home'), gear: $('gear'), map: $('map'), chap: $('chap'), playSub: $('play-sub'),
-    previewHost: $('preview-host'), statline: $('statline'), slots: $('slots'), panel: $('panel'), gearChap: $('gear-chap'),
+    wrap: $('wrap'), home: $('home'), gear: $('gear'), map: $('map'), chap: $('chap'),
+    previewHost: $('preview-host'), statline: $('statline'), slots: $('slots'), panel: $('panel'),
     run: $('run'), runHost: $('run-host'), hurt: $('hurt'), lvN: $('lv-n'), lv: $('lv'), xpFill: $('xp-fill'), coinChip: $('coin-chip'), runCoins: $('run-coins'),
     hp: $('hp'), hpBar: $('hp-bar'), hpFill: $('hp-fill'), hpText: $('hp-text'), room: $('room'), roomChip: $('room-chip'),
-    boss: $('boss'), bossName: $('boss-name'), bossFill: $('boss-fill'), gateHint: $('gate-hint'), gateHintText: $('gate-hint-text'),
-    banner: $('banner'), hint: $('hint'), stick: $('stick'), knob: $('knob'), overlay: $('overlay'),
+    boss: $('boss'), bossName: $('boss-name'), bossFill: $('boss-fill'), way: $('way'), wayIc: $('way-ic'), wayText: $('way-text'),
+    banner: $('banner'), coach: $('coach'), coachText: $('coach-text'), stick: $('stick'), knob: $('knob'), overlay: $('overlay'),
     sheet: $('sheet'), sheetBody: $('sheet-body'), toast: $('toast'),
 };
+const all = (sel) => document.querySelectorAll(sel);
 
 // --- renderer: one WebGL canvas, moved between the gear preview and the run -----------------------
 
@@ -323,6 +353,7 @@ function aimCoins() {
 
 let screen = 'home';
 function show(name) {
+    if (screen !== name && !els.sheet.hidden) closeSheet(true);
     screen = name;
     els.home.hidden = name !== 'home';
     els.gear.hidden = name !== 'gear';
@@ -334,7 +365,24 @@ function show(name) {
     loop();
 }
 
-function renderWallet() { els.coins.textContent = store.coins; }
+/** Something in the shop or a level up of worn gear the coins pay for. */
+function shopAffords() {
+    return Object.keys(E.GEAR).some((id) => !store.gear[id] && source(id).open && E.levelCost(id, 0) <= store.coins);
+}
+function gearAffords() {
+    const w = store.worn;
+    const up = [w.weapon, w.armor, ...w.rings, w.buddy].some((id) => id && store.gear[id] < MAX_LEVEL && E.levelCost(id, store.gear[id]) <= store.coins);
+    return up || shopAffords();
+}
+
+/** Coins, the play buttons' chapter and the gear dots, wherever they show. */
+function renderChrome() {
+    for (const el of all('[data-coins]')) el.textContent = store.coins;
+    for (const el of all('[data-play-sub]')) el.textContent = chapLine(store.chapter);
+    const dot = gearAffords();
+    for (const el of all('[data-gear-dot]')) el.hidden = !dot;
+    for (const el of all('[data-shop-dot]')) el.hidden = !shopAffords();
+}
 
 // --- home: the garden map ------------------------------------------------------------------------
 
@@ -411,33 +459,34 @@ ${cleared ? `<g class="flag" transform="translate(${x + r * 0.62} ${y - r * 0.82
     els.map.innerHTML = out;
 }
 
-/** Fifteen steps from the gate to the boss, the best reached lit. */
-function trail(best, cleared) {
+/** Fifteen steps from the gate to the boss, the rooms reached lit; `at` rings one of them. */
+function trail(best, cleared, at = cleared ? 0 : best) {
     let out = '<div class="trail" aria-hidden="true">';
     for (let n = 1; n <= ROOMS; n++) {
         const kind = n === ROOMS ? 'boss' : n % 5 === 0 ? 'mini' : '';
-        out += `<i class="${kind}${n <= best || cleared ? ' on' : ''}${n === best && !cleared ? ' at' : ''}"></i>`;
+        out += `<i class="${kind}${n <= best || cleared ? ' on' : ''}${n === at ? ' at' : ''}"></i>`;
     }
     return `${out}</div>`;
 }
 
 function renderHome() {
-    renderWallet();
+    renderChrome();
     renderMap();
     const i = store.chapter, ch = CH[i];
     const times = store.cleared[ch.id] | 0, best = store.best[ch.id] | 0;
-    const status = times ? `Cleared${times > 1 ? ` ×${times}` : ''}` : best ? `Best: room ${best} of ${ROOMS}` : 'Not played yet';
-    els.chap.innerHTML = `<div class="chap-head"><h2>${esc(ch.name)}</h2><span class="tag ${times ? 'done' : ''}">Chapter ${i + 1}</span></div>
-<div class="chap-best"><small>${esc(status)}</small>${trail(best, times > 0)}</div>
-<div class="foes">${(ch.enemies || []).map((k) => `<span class="foe" title="${esc(nameOf('enemy', k))}">${icon('enemy', k)}</span>`).join('')}<span class="foe boss-foe" title="${esc(nameOf('enemy', ch.boss))}">${icon('enemy', ch.boss)}<small>Boss</small></span></div>`;
-    els.playSub.textContent = `Chapter ${i + 1} · ${ROOMS} rooms to the boss`;
+    els.chap.innerHTML = `<div class="chap-main">
+  <div class="chap-head"><span class="chap-no${times ? ' done' : ''}">${times ? SVG.check : i + 1}</span><h2>${esc(ch.name)}</h2></div>
+  ${trail(best, times > 0)}
+  <div class="foes">${(ch.enemies || []).map((k) => `<span class="foe" title="${esc(nameOf('enemy', k))}">${icon('enemy', k)}</span>`).join('')}</div>
+</div>
+<div class="chap-boss" title="${esc(nameOf('enemy', ch.boss))}">${icon('enemy', ch.boss)}<small>Boss</small></div>`;
 }
 
 els.map.addEventListener('click', (e) => {
     const spot = e.target.closest('[data-chap]');
     if (!spot) return;
     const i = Number(spot.dataset.chap);
-    if (i > store.reached) { toast(`Clear ${CH[store.reached].name} first`); return; }
+    if (i > store.reached) { toast(`Clear chapter ${store.reached + 1} first`); return; }
     reload();
     store.chapter = i;
     save();
@@ -449,28 +498,23 @@ els.map.addEventListener('keydown', (e) => {
 
 // --- gear ---------------------------------------------------------------------------------------
 
-let tab = 'bag', dressed = '';
+let tab = 'bag', dressed = '', picked = null;
 
-/** The engine's base stats for what Quillby wears, as four short chips. */
+/** The engine's base stats for what Quillby wears: a picture and a number each. */
 function statChips() {
     let st = null;
     try { st = E.heroStats(loadout()); } catch (_) { st = null; }
     if (!st) return '';
     const pct = (v) => `${Math.round(v * 100)}%`;
-    const chips = [[Math.round(st.maxHp), 'Health'], [Math.round(st.dmg), 'Damage'], [(Math.round(10 / st.interval) / 10).toFixed(1), 'Shots/s'],
-        st.armor > 0 ? [pct(st.armor), 'Guard'] : st.dodge > 0 ? [pct(st.dodge), 'Dodge'] : [pct(st.crit), 'Crit']];
-    return chips.map(([v, label]) => `<span><b>${v}</b>${label}</span>`).join('');
+    const chips = [[STAT.hp, Math.round(st.maxHp), 'Health'], [STAT.dmg, Math.round(st.dmg), 'Damage'], [STAT.rate, `${(Math.round(10 / st.interval) / 10).toFixed(1)}/s`, 'Shots a second'],
+        st.armor > 0 ? [STAT.guard, pct(st.armor), 'Guard'] : st.dodge > 0 ? [STAT.dodge, pct(st.dodge), 'Dodge'] : [STAT.crit, pct(st.crit), 'Crit chance']];
+    return chips.map(([pic, v, label]) => `<span aria-label="${label} ${v}" title="${label}">${pic}<b>${v}</b></span>`).join('');
 }
 
 function pips(lvl) {
     let out = '<span class="pips" aria-hidden="true">';
     for (let i = 1; i <= MAX_LEVEL; i++) out += `<i class="${i <= lvl ? 'on' : ''}"></i>`;
     return `${out}</span>`;
-}
-
-function levelBtn(id) {
-    const lvl = store.gear[id], top = lvl >= MAX_LEVEL, cost = top ? 0 : E.levelCost(id, lvl);
-    return `<button class="mini-btn up" data-up="${id}" ${top || store.coins < cost ? 'disabled' : ''} aria-label="Level up ${esc(E.GEAR[id].name)}">${top ? 'Max' : `<span class="up-arrow">▲</span><span class="coin"></span>${cost}`}</button>`;
 }
 
 /** What the next level of a piece adds, in the engine's words. */
@@ -489,56 +533,54 @@ const isWorn = (id) => {
 
 function renderSlots() {
     const w = store.worn;
-    const tile = (slot, id, i) => {
+    const tile = (slot, id) => {
         const label = SLOT_NAME[slot];
-        if (!id) return `<button class="slot empty" data-slot="${slot}" aria-label="${label}: empty"><span>+</span><small>${label}</small></button>`;
-        return `<button class="slot full s-${slot}" data-slot="${slot}"${i != null ? ` data-ring="${i}"` : ''} aria-label="${label}: ${esc(E.GEAR[id].name)}">${icon('gear', id)}<b>Lv ${store.gear[id]}</b><small>${esc(E.GEAR[id].name)}</small></button>`;
+        if (!id) return `<button class="slot empty s-${slot}" data-slot="${slot}" aria-label="${label}: empty"><span>+</span><small>${label}</small></button>`;
+        return `<button class="slot s-${slot}" data-slot="${slot}" data-item="${id}" aria-label="${label}: ${esc(E.GEAR[id].name)}, level ${store.gear[id]}">${icon('gear', id)}<b>${store.gear[id]}</b></button>`;
     };
-    els.slots.innerHTML = tile('weapon', w.weapon) + tile('armor', w.armor) + tile('ring', w.rings[0], 0) + tile('ring', w.rings[1], 1) + tile('buddy', w.buddy);
+    els.slots.innerHTML = tile('weapon', w.weapon) + tile('armor', w.armor) + tile('ring', w.rings[0]) + tile('ring', w.rings[1]) + tile('buddy', w.buddy);
 }
 
+/** One piece in the bag or the shop: its picture, its name and the one thing to do with it. */
+function itemTile(id) {
+    const g = E.GEAR[id], lvl = store.gear[id] | 0;
+    let foot = '', badge = '', cls = '';
+    if (lvl) {
+        if (isWorn(id)) { cls = ' worn'; badge = `<i class="worn-ic">${SVG.check}</i>`; }
+        if (lvl >= MAX_LEVEL) foot = '<span class="foot max">Max</span>';
+        else { const c = E.levelCost(id, lvl); foot = `<span class="foot up${store.coins < c ? ' poor' : ''}">${SVG.up}${coinTag(c)}</span>`; }
+        badge += `<i class="lvl">${lvl}</i>`;
+    } else {
+        const src = source(id);
+        if (src.open) { const c = E.levelCost(id, 0); foot = `<span class="foot buy${store.coins < c ? ' poor' : ''}">${coinTag(c)}</span>`; }
+        else {
+            cls = ' locked';
+            foot = src.boss ? `<span class="foot where">${icon('enemy', src.bossId, 'mini-ic')}${src.chapterNo ? `Ch ${src.chapterNo}` : ''}</span>`
+                : `<span class="foot where">${SVG.lock}${src.shopAt > 0 ? `Ch ${src.shopAt}` : ''}</span>`;
+        }
+    }
+    return `<button class="item s-${g.slot}${cls}" data-item="${id}" aria-label="${esc(g.name)}${lvl ? `, level ${lvl}` : ''}">${badge}${icon('gear', id)}<span class="nm">${esc(g.name)}</span>${foot}</button>`;
+}
+
+const SLOTS = ['weapon', 'armor', 'ring', 'buddy'];
 function renderBag() {
-    return ['weapon', 'armor', 'ring', 'buddy'].map((slot) => {
-        const owned = gearOf(slot).filter((id) => store.gear[id]);
-        const rows = owned.map((id) => {
-            const g = E.GEAR[id], lvl = store.gear[id], on = isWorn(id);
-            const must = slot === 'weapon' || slot === 'armor';
-            const btn = on ? (must ? '<span class="worn">Worn</span>' : `<button class="mini-btn off" data-off="${id}">Take off</button>`) : `<button class="mini-btn equip" data-wear="${id}">Wear</button>`;
-            const next = lvl < MAX_LEVEL ? nextGain(id, lvl) : '';
-            return `<div class="row-card${on ? ' on' : ''}">${icon('gear', id)}<div class="txt"><b>${esc(g.name)} <em>Lv ${lvl}</em></b><small>${esc(gearNow(id, lvl))}</small>${pips(lvl)}${lvl >= MAX_LEVEL ? '<small class="next">Top level</small>' : next ? `<small class="next">Next: ${esc(next)}</small>` : ''}</div>
-<div class="btns">${btn}${levelBtn(id)}</div></div>`;
-        }).join('');
-        const none = slot === 'buddy' ? 'No buddy yet. One waits in the shop.' : slot === 'ring' ? 'No rings yet. The shop has some.' : '';
-        return `<h3 id="grp-${slot}">${SLOT_GROUP[slot]}</h3><div class="list">${rows || `<p class="empty-note">${none}</p>`}</div>`;
-    }).join('');
+    const ids = SLOTS.flatMap((slot) => gearOf(slot).filter((id) => store.gear[id]));
+    return `<div class="grid">${ids.map(itemTile).join('')}</div>`;
 }
 
 function renderShop() {
-    const all = Object.keys(E.GEAR).filter((id) => !store.gear[id]);
-    if (!all.length) return '<p class="empty-note">You own every piece. Level them up in the bag.</p>';
-    const open = all.filter((id) => source(id).open).sort((a, b) => E.levelCost(a, 0) - E.levelCost(b, 0));
-    const shut = all.filter((id) => !source(id).open);
-    const row = (id) => {
-        const g = E.GEAR[id], src = source(id);
-        if (!src.open) {
-            const ways = [];
-            if (src.shopAt > 0) ways.push(`In the shop once ${src.shopAt} chapter${src.shopAt > 1 ? 's are' : ' is'} cleared`);
-            if (src.boss) ways.push(`${ways.length ? 'or beat' : 'Beat'} ${src.boss.name}${src.chapterNo ? ` (chapter ${src.chapterNo})` : ''} for it`);
-            return `<div class="row-card locked">${icon('gear', id)}<div class="txt"><b>${esc(g.name)} <em>${SLOT_NAME[g.slot]}</em></b><small>${esc(g.desc || '')}</small><small class="where">${esc(ways.join(', ') || 'Not in the shop')}</small></div></div>`;
-        }
-        const cost = E.levelCost(id, 0);
-        return `<div class="row-card">${icon('gear', id)}<div class="txt"><b>${esc(g.name)} <em>${SLOT_NAME[g.slot]}</em></b><small>${esc(g.desc || '')}</small><small class="next">Level 1: ${esc(gearNow(id, 1))}</small></div>
-<button class="mini-btn buy" data-buy="${id}" ${store.coins < cost ? 'disabled' : ''}><span class="coin"></span>${cost}</button></div>`;
-    };
-    return `<div class="list">${open.map(row).join('')}</div>${shut.length ? `<h3>Found later</h3><div class="list">${shut.map(row).join('')}</div>` : ''}`;
+    const left = Object.keys(E.GEAR).filter((id) => !store.gear[id]);
+    if (!left.length) return `<p class="empty-note">${SVG.check}All gear owned</p>`;
+    const open = left.filter((id) => source(id).open).sort((a, b) => E.levelCost(a, 0) - E.levelCost(b, 0));
+    const shut = left.filter((id) => !source(id).open);
+    return `<div class="grid">${open.map(itemTile).join('')}${shut.map(itemTile).join('')}</div>`;
 }
 
 function renderGear() {
-    renderWallet();
+    renderChrome();
     renderSlots();
     for (const b of els.gear.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     els.panel.innerHTML = tab === 'bag' ? renderBag() : renderShop();
-    els.gearChap.textContent = String(store.chapter + 1);
     els.statline.innerHTML = statChips();
     // Quillby is dressed again only when what he wears changed, so the turntable keeps turning.
     const worn = JSON.stringify(loadout());
@@ -547,23 +589,65 @@ function renderGear() {
         try {
             const r = gl(els.previewHost);
             r.setHero(loadout());
-            r.preview('hero');
+            r.preview(picked ? 'gear' : 'hero', picked || undefined);
         } catch (err) { console.error(err); }
     }
 }
 
-function wear(id) {
+/** A piece up close: what it does now and next, and its buttons. Quillby tries it on above. */
+function itemHtml(id) {
+    const g = E.GEAR[id], lvl = store.gear[id] | 0, src = source(id), w = store.worn;
+    let fx, btns = '';
+    if (lvl) {
+        const top = lvl >= MAX_LEVEL, cost = top ? 0 : E.levelCost(id, lvl), next = top ? '' : nextGain(id, lvl);
+        fx = `<p class="fx-now">${esc(gearNow(id, lvl))}</p>${next ? `<p class="fx-next">${SVG.up}<span>${esc(next)}</span></p>` : ''}`;
+        let wear;
+        if (isWorn(id)) wear = g.slot === 'weapon' || g.slot === 'armor' ? `<span class="act on">${SVG.check}Worn</span>` : `<button class="act ghost" data-off="${id}">Take off</button>`;
+        else if (g.slot === 'ring' && w.rings[0] && w.rings[1]) wear = w.rings.map((r, i) => `<button class="act wear swap" data-swap="${i}" aria-label="Swap for ${esc(E.GEAR[r].name)}">${SVG.swap}${icon('gear', r, 'mini-ic')}</button>`).join('');
+        else wear = `<button class="act wear" data-wear="${id}">Wear</button>`;
+        const up = top ? '<span class="act on">Max level</span>'
+            : `<button class="act up" data-up="${id}" ${store.coins < cost ? 'disabled' : ''}>${SVG.up}<span>Lv ${lvl + 1}</span><span class="cost">${coinTag(cost)}</span></button>`;
+        btns = `<div class="acts">${wear}${up}</div>`;
+    } else {
+        fx = `<p class="fx-now">${esc(gearNow(id, 1))}</p>`;
+        if (src.open) {
+            const cost = E.levelCost(id, 0);
+            btns = `<div class="acts"><button class="act buy" data-buy="${id}" ${store.coins < cost ? 'disabled' : ''}><span>Buy</span><span class="cost">${coinTag(cost)}</span></button></div>`;
+        } else {
+            const ways = [];
+            if (src.boss) ways.push(`<span>${icon('enemy', src.bossId, 'mini-ic')}${esc(src.boss.name)} drops it${src.chapterNo ? ` (chapter ${src.chapterNo})` : ''}</span>`);
+            if (src.shopAt > 0) ways.push(`<span>${SVG.lock}In the shop after chapter ${src.shopAt}</span>`);
+            btns = `<div class="where-list">${ways.join('') || `<span>${SVG.lock}Not sold</span>`}</div>`;
+        }
+    }
+    return `<div class="item-head s-${g.slot}">${icon('gear', id, 'ic big')}<div><h2>${esc(g.name)}</h2><span class="slot-tag">${SLOT_NAME[g.slot]}${lvl ? ` · Lv ${lvl}` : ''}</span>${lvl ? pips(lvl) : ''}</div></div>
+${fx}${btns}`;
+}
+
+function openItem(id) {
+    if (!E.GEAR[id]) return;
+    picked = id;
+    openSheet(itemHtml(id), 'item');
+    try { gl(els.previewHost).preview('gear', id); } catch (_) { /* no 3D: the sheet still works */ }
+}
+/** After a change: the screen behind and the open piece. */
+function refreshGear() {
+    renderGear();
+    if (picked && !els.sheet.hidden) els.sheetBody.innerHTML = itemHtml(picked);
+}
+
+function wear(id, ring) {
     reload();
     const g = E.GEAR[id], w = store.worn;
     if (!g || !store.gear[id]) return;
     if (g.slot === 'ring') {
         if (w.rings.includes(id)) return;
-        const i = w.rings.indexOf(null);
-        if (i < 0) { toast('Both ring slots are full: take one off first'); return; }
+        const i = ring != null ? ring : w.rings.indexOf(null);
+        if (i < 0) return;
         w.rings[i] = id;
     } else w[g.slot] = id;
     save();
-    renderGear();
+    refreshGear();
 }
 
 function takeOff(id) {
@@ -573,7 +657,7 @@ function takeOff(id) {
     const i = w.rings.indexOf(id);
     if (i >= 0) w.rings[i] = null;
     save();
-    renderGear();
+    refreshGear();
 }
 
 function levelUp(id) {
@@ -585,8 +669,9 @@ function levelUp(id) {
     store.coins -= cost;
     store.gear[id] = lvl + 1;
     save();
-    renderGear();
-    toast(`${E.GEAR[id].name} is level ${lvl + 1}`);
+    refreshGear();
+    const head = els.sheetBody.querySelector('.item-head .ic');
+    if (head) bump(head, POP_KF, 400);
 }
 
 function buy(id) {
@@ -598,23 +683,34 @@ function buy(id) {
     wearIfFree(id);
     save();
     tab = 'bag';
-    renderGear();
-    toast(`${E.GEAR[id].name} is yours`);
+    refreshGear();
+    const head = els.sheetBody.querySelector('.item-head .ic');
+    if (head) bump(head, POP_KF, 400);
 }
 
 els.gear.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.tab) { tab = t.dataset.tab; renderGear(); els.panel.scrollTop = 0; }
+    else if (t.dataset.item) openItem(t.dataset.item);
     else if (t.dataset.slot) {
-        if (t.dataset.ring != null) { takeOff(store.worn.rings[Number(t.dataset.ring)]); return; }
-        if (t.dataset.slot === 'buddy' && store.worn.buddy) { takeOff(store.worn.buddy); return; }
-        // Any other tile shows the pieces that fit it.
-        if (tab !== 'bag') { tab = 'bag'; renderGear(); }
-        const grp = $(`grp-${t.dataset.slot}`);
-        if (grp) { els.panel.scrollTo({top: grp.offsetTop - els.panel.offsetTop - 4, behavior: 'smooth'}); grp.classList.remove('flash'); void grp.offsetWidth; grp.classList.add('flash'); }
+        // An empty slot shows what could fill it: the bag if something fits, else the shop.
+        const slot = t.dataset.slot;
+        const owned = gearOf(slot).some((id) => store.gear[id] && !isWorn(id));
+        tab = owned ? 'bag' : 'shop';
+        renderGear();
+        const fits = els.panel.querySelectorAll(`.item.s-${slot}`);
+        if (fits.length) {
+            fits[0].scrollIntoView({block: 'nearest', behavior: 'smooth'});
+            for (const f of fits) bump(f, POP_KF, 500);
+        } else toast(`No ${SLOT_NAME[slot].toLowerCase()} yet`);
     }
-    else if (t.dataset.wear) wear(t.dataset.wear);
+});
+els.sheet.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t || !picked) return;
+    if (t.dataset.wear) wear(t.dataset.wear);
+    else if (t.dataset.swap) wear(picked, Number(t.dataset.swap));
     else if (t.dataset.off) takeOff(t.dataset.off);
     else if (t.dataset.up) levelUp(t.dataset.up);
     else if (t.dataset.buy) buy(t.dataset.buy);
@@ -623,43 +719,61 @@ els.gear.addEventListener('click', (e) => {
 // --- the run -------------------------------------------------------------------------------------
 
 let run = null, raf = 0, last = 0, acc = 0, paused = false, ended = 0, runId = '', banked = false, chapterAt = 0;
-let offered = null, armedAt = 0, before = null, bossRef = null, reachedRoom = 1, moved = false, stoodOnce = false;
+let offered = null, armedAt = 0, before = null, bossRef = null, reachedRoom = 1, moved = false;
 const input = {x: 0, z: 0};
 const hud = {hp: -1, max: -1, lv: -1, xp: -1, coins: -1, room: null, bossHp: -1, low: null};
-let hintTimer = 0;
 
 /** The room number the player sees, 1..15; an owl room repeats the number before it. */
 const roomNo = (room) => (room ? (room.index | 0) + 1 : 1);
 
 const touchy = matchMedia('(pointer: coarse)').matches;
-function hint(text, ms) {
-    els.hint.textContent = text;
-    els.hint.classList.add('show');
-    clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => els.hint.classList.remove('show'), ms);
+
+// The first run teaches the one control in the world: a ghost thumb drags, then lets go.
+// It leaves for good once Quillby has moved and then stood still long enough to shoot.
+let coachStep = 0, coachStill = 0, coachTimer = 0;
+function setCoach(step) {
+    coachStep = step;
+    clearTimeout(coachTimer);
+    els.coach.classList.remove('done');
+    els.coach.hidden = !step;
+    if (!step) return;
+    els.coach.classList.toggle('keys', !touchy);
+    els.coach.classList.toggle('shoot', step === 2);
+    els.coachText.textContent = step === 1 ? (touchy ? 'Drag to move' : 'WASD to move') : 'Let go to shoot';
+}
+function coachMoved() {
+    if (coachStep !== 1) return;
+    setCoach(2);
+    coachStill = run ? run.time : 0;
+}
+function coachDone() {
+    coachStep = 0;
+    els.coach.classList.add('done');
+    coachTimer = setTimeout(() => { els.coach.hidden = true; }, 500);
+    reload();
+    store.toured = true;
+    save();
 }
 
 function startRun() {
     reload();
     const i = store.chapter, ch = CH[i];
     before = {best: store.best[ch.id] | 0, reached: store.reached};
-    const toured = store.toured;
     store.runs++;
-    store.toured = true;
     save();
     const seed = (Date.now() ^ (store.runs * 2654435761)) >>> 0;
     runId = `${seed.toString(36)}-${Date.now().toString(36)}`;
     banked = false;
     chapterAt = i;
     run = new E.Run({chapter: i, loadout: loadout(), seed, owned: Object.keys(store.gear)});
-    acc = 0; paused = false; ended = 0; offered = null; bossRef = null; reachedRoom = 1; moved = false; stoodOnce = false;
+    acc = 0; paused = false; ended = 0; offered = null; bossRef = null; reachedRoom = 1; moved = false;
     coinsLanded = 0; coinT = 0; coinBumps = 0;
     for (const k of Object.keys(hud)) hud[k] = typeof hud[k] === 'number' ? -1 : null;
     els.hp.classList.remove('low');
     els.hurt.classList.remove('low');
     els.overlay.hidden = true;
     els.boss.hidden = true;
-    els.gateHint.hidden = true;
+    els.way.hidden = true;
     keys.clear();
     cancelStick();
     show('run');
@@ -672,9 +786,7 @@ function startRun() {
     } catch (e) {
         console.error(e);
         run = null;
-        // A run that never started is not one of the first runs that show the hints.
         store.runs = Math.max(0, store.runs - 1);
-        store.toured = toured;
         save();
         show('home');
         toast('This device cannot draw the 3D game.');
@@ -682,7 +794,7 @@ function startRun() {
     }
     aimCoins();
     banner(ch.name, 'title');
-    if (store.runs <= 3) hint(touchy ? 'Drag anywhere to move' : 'WASD or arrows to move', 5000);
+    setCoach(store.toured ? 0 : 1);
     last = performance.now();
 }
 
@@ -762,7 +874,7 @@ function drawHud() {
     if (run.room !== hud.room) {
         hud.room = run.room;
         const owl = run.room.kind === 'owl';
-        els.room.textContent = owl ? 'Owl' : `Room ${roomNo(run.room)}`;
+        els.room.textContent = owl ? 'Owl' : `${roomNo(run.room)}`;
         els.roomChip.classList.toggle('at-owl', owl);
         if (!owl) reachedRoom = Math.max(reachedRoom, roomNo(run.room));
     }
@@ -775,19 +887,22 @@ function drawHud() {
 }
 
 const BUMP_KF = [{transform: 'scale(1)'}, {transform: 'scale(1.18)', offset: 0.4}, {transform: 'scale(1)'}];
+const POP_KF = [{transform: 'scale(1)'}, {transform: 'scale(1.12)', offset: 0.35}, {transform: 'scale(1)'}];
 const SHAKE_KF = [{transform: 'none'}, {transform: 'translateX(-4px)'}, {transform: 'translateX(4px)'}, {transform: 'translateX(-2px)'}, {transform: 'none'}];
 const FLASH_KF = [{opacity: 1}, {opacity: 0}];
-const bumps = new Map();   // one per element, so it never grows past the few that bump
-/** The pill above the room for the first runs: where to go next. */
-function wayHint(text) {
-    els.gateHintText.textContent = text;
-    els.gateHint.hidden = false;
-}
-
+// One reused animation per element; a WeakMap, so elements rebuilt with a screen take theirs with them.
+const bumps = new WeakMap();
 function bump(el, kf = BUMP_KF, ms = 250) {
-    // One reused animation per element, restarted without a forced layout.
     const a = bumps.get(el);
     if (a) { a.cancel(); a.play(); } else bumps.set(el, el.animate(kf, {duration: ms, easing: 'ease-out'}));
+}
+
+/** The pill under the HUD for the first runs: where to go next. */
+function wayHint(kind) {
+    els.way.className = `way way-${kind}`;
+    els.wayIc.innerHTML = kind === 'owl' ? OWL_FACE : SVG.up;
+    els.wayText.textContent = kind === 'owl' ? 'Visit the owl' : 'Gate open';
+    els.way.hidden = false;
 }
 
 let bannerTimer = 0;
@@ -811,10 +926,10 @@ function onEvents(events) {
                 break;
             case 'open':
                 // The renderer marks the gate; the pill is for the first runs only.
-                if (!run.over && run.room.kind !== 'boss' && store.runs <= 3) wayHint('Gate open');
+                if (!run.over && run.room.kind !== 'boss' && store.runs <= 3) wayHint('gate');
                 break;
             case 'room': {
-                els.gateHint.hidden = true;
+                els.way.hidden = true;
                 const r = run.room;
                 if (r.kind !== 'owl') reachedRoom = Math.max(reachedRoom, roomNo(r));
                 // A tab that crashes or is killed still banks the run up to this room.
@@ -822,7 +937,7 @@ function onEvents(events) {
                 if (r.kind === 'owl') {
                     banner('The Old Owl', 'calm');
                     // The owl only speaks to a hedgehog who comes close; say so on the first runs.
-                    if (store.runs <= 3) wayHint('Walk to the owl');
+                    if (store.runs <= 3) wayHint('owl');
                 }
                 else if (r.kind === 'mini') banner('Mini boss!', 'warn');
                 else if (r.kind === 'boss') banner(`${CH[chapterAt].bossName || 'The boss'}!`, 'warn');
@@ -837,10 +952,10 @@ function onEvents(events) {
             default: break;
         }
     }
-    // First runs: once he has moved and then stood still, say why that matters.
-    if (!stoodOnce && moved && !run.hero.moving && store.runs <= 3) {
-        stoodOnce = true;
-        hint('Stand still and Quillby shoots', 3000);
+    // The coach's second step: done once he has stood still a moment after moving.
+    if (coachStep === 2) {
+        if (run.hero.moving) coachStill = run.time;
+        else if (run.time - coachStill > 1.2) coachDone();
     }
 }
 
@@ -849,9 +964,8 @@ function onEvents(events) {
 function offer(p) {
     offered = p;
     cancelStick();
-    els.hint.classList.remove('show');
     if (p.kind === 'level') showPicker(p.options || [], !!p.owl);
-    else if (p.kind === 'owl') { els.gateHint.hidden = true; showOwl(); }
+    else if (p.kind === 'owl') { els.way.hidden = true; showOwl(); }
 }
 
 function skillPips(id, have) {
@@ -866,7 +980,7 @@ function showPicker(options, owl) {
     const lvl = run.hero.level;
     els.overlay.className = 'overlay pick-mode';
     els.overlay.innerHTML = `<div class="pick" role="dialog" aria-modal="true" aria-label="Pick a skill">
-  <div class="pick-head"><h2>${owl ? 'The Owl teaches' : `Level ${lvl}!`}</h2><p>${run.queued > 0 ? `Pick a skill, then ${run.queued} more` : 'Pick a skill'}</p></div>
+  <div class="pick-head">${owl ? OWL_FACE : ''}<h2>${owl ? 'A gift' : `Level ${lvl}!`}</h2>${run.queued > 0 ? `<span class="more">+${run.queued}</span>` : ''}</div>
   <div class="cards">${options.map((id, i) => {
         const s = E.SKILLS[id] || {name: id, desc: ''}, have = run.skills[id] | 0;
         return `<button class="skill-card k-${esc(s.kind || 'stat')}" data-skill="${esc(id)}" style="--d:${(0.08 + i * 0.07).toFixed(2)}s" aria-label="${esc(s.name)}: ${esc(s.desc)}">
@@ -875,7 +989,7 @@ function showPicker(options, owl) {
     <b>${esc(s.name)}</b>
     <small>${esc(s.desc)}</small>
     ${skillPips(id, have)}
-    <em class="${have ? 'lvl' : 'new'}">${have ? (have + 1 >= (s.max || 1) ? 'Max' : `Level ${have + 1}`) : 'New'}</em>
+    <em class="${have ? 'lvl' : 'new'}">${have ? (have + 1 >= (s.max || 1) ? 'Max' : `Lv ${have + 1}`) : 'New'}</em>
   </button>`;
     }).join('')}</div>
 </div>`;
@@ -884,14 +998,14 @@ function showPicker(options, owl) {
 }
 
 function showOwl() {
+    const h = run.hero;
     els.overlay.className = 'overlay owl-mode';
     els.overlay.innerHTML = `<div class="owl-box" role="dialog" aria-modal="true" aria-label="The Old Owl">
   ${OWL}
   <h2>The Old Owl</h2>
-  <p class="say">Hoo. Brave little quills. Rest a while, or learn something new?</p>
   <div class="owl-opts">
-    <button class="owl-opt rest" data-owl="heal"><span class="key" aria-hidden="true">1</span>${HEART}<b>Rest</b><small>Heal up · ${Math.ceil(run.hero.hp)}/${Math.ceil(run.hero.maxHp)}</small></button>
-    <button class="owl-opt learn" data-owl="skill"><span class="key" aria-hidden="true">2</span><svg class="feather" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3C11 4 6 9 5 18l-2 3"/><path d="M20 3c-1 8-6 13-14 15"/><path d="M9 13l5-5M8 16l3-1"/></svg><b>Learn</b><small>One more skill</small></button>
+    <button class="owl-opt rest" data-owl="heal" aria-label="Rest: heal"><span class="key" aria-hidden="true">1</span>${HEART}<b>Rest</b><span class="mini-hp" aria-hidden="true"><i style="transform:scaleX(${clamp(h.hp / h.maxHp, 0, 1).toFixed(3)})"></i></span></button>
+    <button class="owl-opt learn" data-owl="skill" aria-label="Learn a skill"><span class="key" aria-hidden="true">2</span>${FEATHER}<b>Learn</b><small>+1 skill</small></button>
   </div>
 </div>`;
     els.overlay.hidden = false;
@@ -931,7 +1045,7 @@ function gains() {
     return {chapter: ch.id, coins: run.gained.coins | 0, drops: [...(run.gained.drops || [])], room};
 }
 
-/** Banks the run and shows what it brought. */
+/** Banks the run and shows what it brought. A win moves the selected chapter on to the next. */
 function finish() {
     if (!run || banked) return;
     banked = true;
@@ -946,16 +1060,20 @@ function finish() {
     if (settled) for (const id of settled.drops) if (!got.includes(id) && store.gear[id]) got.push(id);
     if (won) {
         store.cleared[ch.id] = (store.cleared[ch.id] | 0) + 1;
-        if (chapterAt + 1 < CH.length) store.reached = Math.max(store.reached, chapterAt + 1);
+        if (chapterAt + 1 < CH.length) {
+            store.reached = Math.max(store.reached, chapterAt + 1);
+            store.chapter = chapterAt + 1;
+        }
     }
     save();
+    setCoach(0);
     showResults(won, got, ch);
 }
 
 function skillStrip() {
     const ids = Object.keys(run.skills || {}).filter((id) => run.skills[id] > 0);
     if (!ids.length) return '';
-    return `<div class="skills">${ids.map((id, i) => `<span class="sk k-${esc(E.SKILLS[id]?.kind || 'stat')}" title="${esc(nameOf('skill', id))}" style="animation-delay:${(0.2 + i * 0.04).toFixed(2)}s">${icon('skill', id, 'ic')}${run.skills[id] > 1 ? `<b>×${run.skills[id]}</b>` : ''}</span>`).join('')}</div>`;
+    return `<div class="skills">${ids.map((id, i) => `<span class="sk k-${esc(E.SKILLS[id]?.kind || 'stat')}" title="${esc(nameOf('skill', id))}" style="animation-delay:${(0.2 + i * 0.04).toFixed(2)}s">${icon('skill', id, 'ic')}${run.skills[id] > 1 ? `<b>${run.skills[id]}</b>` : ''}</span>`).join('')}</div>`;
 }
 
 function fmtTime(s) {
@@ -963,32 +1081,36 @@ function fmtTime(s) {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Small round buttons under a card's big one. */
+const sideBtns = (list) => `<div class="end-row">${list.map(([attrs, pic, word, dot, cls]) => `<button class="pill-btn${cls ? ` ${cls}` : ''}" ${attrs}>${pic}<span>${word}</span>${dot ? '<i class="badge" data-gear-dot></i>' : ''}</button>`).join('')}</div>`;
+
 function showResults(won, got, ch) {
     const g = run.gained, quit = !!run.quit;
-    const unlocked = store.reached > before.reached ? CH[store.reached] : null;
+    const unlocked = store.reached > before.reached;
     const room = won ? ROOMS : reachedRoom;
     const newBest = !won && room > 1 && room > before.best;
-    const head = won ? 'Chapter cleared!' : quit ? 'Back home' : 'Quillby is down';
+    const next = won && chapterAt + 1 < CH.length ? chapterAt + 1 : -1;
+    const goTo = next >= 0 ? next : chapterAt;
+    const head = won ? 'Cleared!' : quit ? 'Run over' : `Down in room ${room}`;
+    const word = next >= 0 ? 'Next' : won ? 'Play again' : 'Try again';
     const skills = skillStrip();
-    els.overlay.className = 'overlay';
+    els.overlay.className = 'overlay end-mode';
     els.overlay.innerHTML = `<div class="end ${won ? 'won' : quit ? 'quit' : 'lost'}" role="dialog" aria-modal="true" aria-label="${esc(head)}">
+  ${won ? `<div class="end-art" aria-hidden="true">${LOGO}<i class="cf c1"></i><i class="cf c2"></i><i class="cf c3"></i><i class="cf c4"></i><i class="cf c5"></i></div>` : ''}
   <h2>${head}</h2>
-  <p>${esc(ch.name)}${won ? '' : ` · room ${room} of ${ROOMS}`}${newBest ? ' <span class="best">New best!</span>' : ''}</p>
+  <p class="end-sub">${esc(ch.name)}${newBest ? ' <span class="best">New best</span>' : ''}</p>
+  ${trail(room, won)}
   <div class="coins-won"><span class="coin"></span>+${g.coins | 0}</div>
-  <div class="facts"><span><b>${g.rooms | 0}</b>rooms cleared</span><span><b>${g.kills | 0}</b>pests</span><span><b>${run.hero.level}</b>level</span><span><b>${fmtTime(run.time)}</b>time</span></div>
-  ${skills ? `<h3>Skills this run</h3>${skills}` : ''}
-  ${got.map((id) => `<div class="drop">${icon('gear', id)}<span>New gear<b>${esc(E.GEAR[id].name)}</b></span></div>`).join('')}
-  ${unlocked ? `<div class="unlock">Unlocked: <b>${esc(unlocked.name)}</b></div>` : ''}
-  ${won || quit ? '' : '<p class="note">Coins and gear found are kept. Skills start over.</p>'}
-  <div class="end-btns">
-    <button class="mid-btn ghost" data-act="to-gear">Gear</button>
-    <button class="big-btn" data-act="${unlocked ? 'next' : 'again'}"><span>${unlocked ? 'Next chapter' : 'Again'}</span></button>
-  </div>
-  <button class="text-btn" data-act="home">Chapters</button>
+  <div class="facts"><span title="Pests">${SVG.bug}<b>${g.kills | 0}</b></span><span title="Level">${SVG.star}<b>${run.hero.level}</b></span><span title="Time">${SVG.clock}<b>${fmtTime(run.time)}</b></span></div>
+  ${skills}
+  ${got.length ? `<div class="drops">${got.map((id) => `<div class="drop">${icon('gear', id)}<span><small>New gear</small><b>${esc(E.GEAR[id].name)}</b></span></div>`).join('')}</div>` : ''}
+  ${bigBtn(`data-act="go" data-chap="${goTo}"`, word, chapLine(goTo), unlocked && next >= 0 ? '<em class="new-tag">New</em>' : '')}
+  ${sideBtns([['data-act="to-gear"', SVG.bag, 'Gear', true], ['data-act="home"', SVG.map, 'Map'], ...(next >= 0 ? [[`data-act="go" data-chap="${chapterAt}"`, SVG.replay, 'Replay']] : [])])}
 </div>`;
+    renderChrome();
     els.overlay.hidden = false;
     els.boss.hidden = true;
-    els.gateHint.hidden = true;
+    els.way.hidden = true;
     cancelStick();
     const go = els.overlay.querySelector('.big-btn');
     if (go && !touchy) go.focus({preventScroll: true});
@@ -1000,15 +1122,15 @@ function pause() {
     cancelStick();
     input.x = input.z = 0;
     const ch = CH[chapterAt], skills = skillStrip();
-    els.overlay.className = 'overlay';
+    const owl = run.room.kind === 'owl';
+    els.overlay.className = 'overlay end-mode';
     els.overlay.innerHTML = `<div class="end paused" role="dialog" aria-modal="true" aria-label="Paused">
   <h2>Paused</h2>
-  <p>${esc(ch.name)} · ${run.room.kind === 'owl' ? 'the owl' : `room ${roomNo(run.room)} of ${ROOMS}`}</p>
-  ${trail(reachedRoom, false)}
-  ${skills ? `<h3>Skills this run</h3>${skills}` : '<p class="note">No skills yet. Sparks from pests fill the level bar.</p>'}
-  <button class="big-btn" data-act="resume"><span>Resume</span></button>
-  <div class="end-btns"><button class="mid-btn ghost" data-act="rules">Rules</button><button class="mid-btn warn" data-act="quit">Give up</button></div>
-  <p class="note">Giving up keeps the coins and gear found.</p>
+  <p class="end-sub">${esc(ch.name)} · ${owl ? 'the owl' : `room ${roomNo(run.room)}`}</p>
+  ${trail(reachedRoom, false, owl ? 0 : roomNo(run.room))}
+  ${skills}
+  ${bigBtn('data-act="resume"', 'Resume', '')}
+  ${sideBtns([['data-act="rules"', SVG.help, 'Help'], ['data-act="quit"', SVG.flag, 'Give up', false, 'warn']])}
 </div>`;
     els.overlay.hidden = false;
 }
@@ -1039,6 +1161,7 @@ function leaveRun(to) {
     paused = false;
     offered = null;
     cancelStick();
+    setCoach(0);
     show(to);
 }
 
@@ -1090,7 +1213,7 @@ els.run.addEventListener('pointermove', (e) => {
     stick.z = dead ? 0 : (dy / d2) * speed;
     els.knob.style.transform = `translate(${dx}px, ${dy}px)`;
     els.stick.classList.toggle('live', !dead);
-    if (!dead && !moved) { moved = true; if (store.runs <= 3) els.hint.classList.remove('show'); }
+    if (!dead && !moved) { moved = true; coachMoved(); }
 });
 const release = (e) => { if (e.pointerId === stick.id) cancelStick(); };
 els.run.addEventListener('pointerup', release);
@@ -1111,7 +1234,7 @@ addEventListener('keydown', (e) => {
     if (screen !== 'run' || !run) return;
     if (KEYMAP[e.code]) {
         keys.add(KEYMAP[e.code]);
-        if (!moved && !blocked()) { moved = true; if (store.runs <= 3) els.hint.classList.remove('show'); }
+        if (!moved && !blocked()) { moved = true; coachMoved(); }
         e.preventDefault();
         return;
     }
@@ -1144,43 +1267,46 @@ function readInput() {
 // --- sheets, toasts, buttons ---------------------------------------------------------------------
 
 function rulesHtml() {
-    const seen = new Set();
-    const kinds = [];
-    for (const ch of CH) for (const k of ch.enemies || []) if (!seen.has(k) && E.ENEMIES[k]) { seen.add(k); kinds.push(k); }
     const hog = LOGO.replace('<svg', '<svg class="hog"');
-    return `<h2>How Quillby plays</h2>
+    const row = (pic, big, small) => `<li><span class="how-ic">${pic}</span><span><b>${big}</b><small>${small}</small></span></li>`;
+    return `<h2>How to play</h2>
 <div class="rhythm" aria-hidden="true">
-  <div class="beat move"><span class="pic"><i class="ring"></i><i class="dot"></i>${hog}<i class="dash"></i></span><b>Move</b><small>to dodge</small></div>
-  <div class="beat stop"><span class="pic">${hog}<i class="q q1"></i><i class="q q2"></i><i class="q q3"></i></span><b>Stand still</b><small>to shoot</small></div>
+  <div class="beat move"><span class="pic"><i class="ring"></i><i class="dot"></i>${hog}<i class="dash"></i></span><b>${touchy ? 'Drag' : 'WASD'}</b><small>move and dodge</small></div>
+  <div class="beat stop"><span class="pic">${hog}<i class="q q1"></i><i class="q q2"></i><i class="q q3"></i></span><b>Let go</b><small>stand and shoot</small></div>
 </div>
-<p>Drag anywhere on the screen, or use WASD or the arrow keys. While he runs, Quillby does not attack. The moment you let go he stops, turns to the nearest pest and fires his quills, for as long as he stands.</p>
-<p>So the rhythm is: dodge, stop, shoot, dodge. Watch the shots coming and step out of their way.</p>
-<h3>Rooms</h3>
-<p>A chapter is ${ROOMS} rooms. Clear a room and the gate at the top opens: walk through it to the next. Rooms 5 and 10 hold a mini boss, room ${ROOMS} the chapter's boss. After rooms 4 and 9 the Old Owl lets you rest or learn one more skill.</p>
-<h3>Skills</h3>
-<p>Pests drop sparks. Fill the level bar and the run pauses for you to pick one of three skills: more quills, fire, frost, a buddy, and more. Skills stack and last for this run only.</p>
-<h3>Gear</h3>
-<p>Coins buy and level up gear between runs: a weapon, armour, two rings and a buddy. Chapter bosses drop new gear the first time they fall. Gear is what makes the later chapters possible.</p>
-<p>If Quillby goes down, the run ends. Coins and gear found are kept.</p>
-${kinds.length ? `<h3>Garden pests</h3><div class="legend">${kinds.map((k) => `<div>${icon('enemy', k)}<p><b>${esc(E.ENEMIES[k].name)}</b></p></div>`).join('')}</div>` : ''}`;
+<ul class="how">
+  ${row(GATE, 'Clear the room', 'the gate opens')}
+  ${row('<span class="spark"></span>', 'Fill the bar', 'pick a skill')}
+  ${row(OWL_FACE, 'The owl', 'rest or learn')}
+  ${row(SVG.star, 'Bosses', `rooms 5, 10 and ${ROOMS}`)}
+  ${row(SVG.bag, 'Coins', 'buy gear')}
+</ul>
+${touchy ? '' : '<p class="keys-note"><kbd>P</kbd> pause · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> pick</p>'}`;
 }
 
 let sheetFrom = null, sheetTimer = 0;
-function openSheet(html) {
+function openSheet(html, kind = '') {
     clearTimeout(sheetTimer);
-    sheetFrom = document.activeElement;
+    if (els.sheet.hidden) sheetFrom = document.activeElement;
     els.sheetBody.innerHTML = html;
-    els.sheet.classList.remove('closing');
+    els.sheet.className = `sheet${kind ? ` ${kind}` : ''}`;
     els.sheet.hidden = false;
-    els.sheet.querySelector('.sheet-close').focus({preventScroll: true});
+    if (!touchy) els.sheet.querySelector('.sheet-close').focus({preventScroll: true});
 }
-function closeSheet() {
-    if (els.sheet.hidden || els.sheet.classList.contains('closing')) return;
-    els.sheet.classList.add('closing');
-    sheetTimer = setTimeout(() => {
+function closeSheet(now) {
+    if (els.sheet.hidden || (els.sheet.classList.contains('closing') && !now)) return;
+    if (picked) {
+        picked = null;
+        if (screen === 'gear' && renderer) { try { renderer.preview('hero'); } catch (_) { /* fine */ } }
+    }
+    const done = () => {
         els.sheet.hidden = true; els.sheet.classList.remove('closing');
-        if (sheetFrom && sheetFrom.focus && document.contains(sheetFrom)) sheetFrom.focus({preventScroll: true});
-    }, 280);
+        if (sheetFrom && sheetFrom.focus && document.contains(sheetFrom) && !touchy) sheetFrom.focus({preventScroll: true});
+    };
+    clearTimeout(sheetTimer);
+    if (now) { done(); return; }
+    els.sheet.classList.add('closing');
+    sheetTimer = setTimeout(done, 280);
 }
 els.sheet.addEventListener('click', (e) => { if (e.target === els.sheet) closeSheet(); });
 
@@ -1204,8 +1330,8 @@ document.addEventListener('click', (e) => {
         case 'pause': pause(); break;
         case 'resume': resume(); break;
         case 'quit': quit(); break;
-        case 'again': startRun(); break;
-        case 'next': reload(); store.chapter = store.reached; save(); startRun(); break;
+        // The results' buttons play exactly the chapter they name.
+        case 'go': reload(); store.chapter = clamp(Number(t.dataset.chap) | 0, 0, store.reached); save(); startRun(); break;
         case 'to-gear': leaveRun('gear'); break;
         default: break;
     }
@@ -1227,13 +1353,15 @@ document.addEventListener('visibilitychange', () => {
         reload();
         settlePending(run && !run.over ? runId : null);
         save();
-        if (screen === 'home' || screen === 'gear') show(screen);
+        if (screen === 'home') show(screen);
+        else if (screen === 'gear') refreshGear();
         loop();
     }
 });
 
 addEventListener('resize', () => { if (renderer) { renderer.resize(); if (screen === 'run') aimCoins(); } });
 
-show('home');
-if (!store.toured && !store.runs) openSheet(rulesHtml());
+// A new player lands in chapter 1, room 1: the first run teaches the controls in the world.
+if (!store.runs && !clearedCount()) startRun();
+else show('home');
 warmIcons();

@@ -2707,7 +2707,7 @@ export function createRenderer(canvas) {
     // Fits the whole room (walls included) between the HUD and the thumb; on screens too
     // short for that, keeps a minimum scale and follows Quillby within the room.
     function fitCamera() {
-        const aspect = viewW / Math.max(1, viewH) || 1;
+        const aspect = viewW / Math.max(1, viewH) || 1, was = cam.d;
         const W = roomW(), H = roomH();
         const tv = Math.tan(FOV * Math.PI / 360);
         const xs = W / 2 + 0.38, zt = -H / 2 - WT - 0.3, zb = H / 2 + WT + 0.15;
@@ -2748,6 +2748,9 @@ export function createRenderer(canvas) {
             cam.rangeX = Math.max(0, xs - halfW * 0.98);
             cam.rangeZ = Math.max(0, (zb - zt) / 2 - halfD);
         }
+        // A new aspect (a Safari toolbar, a rotation) keeps the world's scale this very frame:
+        // the eased distance moves with the fit instead of zooming to it.
+        if (was > 0) cam.kd *= d / was;
         cam.d = d;
         cam.tz = tz;
         cam.fitAspect = aspect;
@@ -2988,12 +2991,31 @@ export function createRenderer(canvas) {
     function resize() {
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return;
+        // Only the height changed (a Safari toolbar, the top stays put): the world keeps its place
+        // on screen and eases to the new framing, rather than jumping with the canvas's middle.
+        if (curRun && w === viewW && viewH && h !== viewH && scroll.t >= 1)
+            cam.z += (h - viewH) * cam.kd * Math.tan(FOV * Math.PI / 360) / (viewH * Math.sin(TILT));
         viewW = w; viewH = h;
         applyPixelRatio();
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         cam.fitAspect = 0;
         placeOverlay();
+        redraw();
+    }
+
+    // Resizing clears the canvas: draw it again at once, so no frame shows it blank or stretched.
+    function redraw() {
+        if (disposed || !viewW || !viewH) return;
+        try {
+            if (pvKind && !curRun) drawPreview(0);
+            else if (room) {
+                if (curRun) updateCamera(0, room.oz); else drawIdle(0);
+                C.setHex(style.bg);
+                gl.setClearColor(C, 1);
+                gl.render(scene, camera);
+            }
+        } catch (_) { /* the next frame draws it */ }
     }
 
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;

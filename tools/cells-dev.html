@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!-- Cell Survivor dev page: the same markup as cellsPage.kt (keep the two in step; the install tags are left out),
+     served by tools/game-dev-server.mjs straight from the source tree:
+       GAME=cells PORT=8123 node tools/game-dev-server.mjs -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#DFF3EE">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Cell Survivor (dev)</title>
+    <link rel="icon" href="/static/img/games/cells-192.png" type="image/png">
+    <link rel="stylesheet" href="/static/cells/cells.css">
+    <script src="/static/cells/cells-engine.js" defer></script>
+    <script src="/static/cells/cells.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+    <section class="screen home" id="home">
+        <div class="top">
+            <a href="/games" class="tool" aria-label="Games" data-label="Games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+            <div class="spacer"></div>
+            <button class="tool" id="help-btn" aria-label="How to play" data-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1 .5-1.5 1.2-1.5 2.3v.5"/><circle cx="12" cy="18.5" r=".6"/></svg></button>
+            <div class="wallet"><span class="coin"></span><strong id="coins">0</strong></div>
+        </div>
+        <div class="brand">
+            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5c6 0 9 3 12 6s4 6 3 10-3 8-7 11-9 3-13 1-8-5-9-10 1-9 4-12 5-6 10-6z" fill="#fff" stroke="#3B2C22" stroke-width="2"/><circle cx="15" cy="18" r="2.4" fill="#3B2C22"/><circle cx="25" cy="18" r="2.4" fill="#3B2C22"/><path d="M16 25q4 3 8 0" fill="none" stroke="#3B2C22" stroke-width="2" stroke-linecap="round"/><circle cx="32" cy="8" r="4" fill="#7BC96F" stroke="#3B2C22" stroke-width="1.5"/><path d="M32 2v2M32 12v2M26 8h2M36 8h2" stroke="#3B2C22" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <h1>Cell <span>Survivor</span></h1>
+        </div>
+        <div class="chapter">
+            <div class="dish">
+                <canvas class="preview" id="preview" aria-hidden="true"></canvas>
+                <button class="arrow prev" id="prev-ch" aria-label="Previous chapter">‹</button>
+                <button class="arrow next" id="next-ch" aria-label="Next chapter">›</button>
+            </div>
+            <h2 id="chapter-name">Chapter 1</h2>
+            <div class="tags" id="chapter-tags"></div>
+        </div>
+        <div class="actions">
+            <button class="lab-btn" id="lab-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg><span>Lab</span><i class="dot" hidden></i></button>
+            <button class="big-btn" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/></svg><span>Play</span></button>
+        </div>
+    </section>
+    <section class="screen run" id="run" hidden>
+        <canvas class="field" id="field" aria-hidden="true"></canvas>
+        <div class="hud" id="hud">
+            <div class="core" role="img" aria-label="Heart"><span class="heart"></span><strong id="core">20</strong></div>
+            <div class="track">
+                <div class="bar" role="progressbar" aria-label="Chapter progress" aria-valuemin="0" aria-valuemax="100">
+                    <div class="fill" id="progress-fill"></div>
+                    <div class="chests" id="chests"></div>
+                </div>
+            </div>
+            <div class="lvl" id="lvl" role="img" aria-label="Level 1"><strong id="level">1</strong></div>
+            <button class="tool" id="fast-btn" aria-label="Faster" data-label="Faster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6z"/><path d="M12 6l7 6-7 6z"/></svg></button>
+            <button class="tool" id="pause" aria-label="Pause" data-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button>
+        </div>
+        <div class="banner" id="banner" aria-live="polite"></div>
+        <div class="dock" id="dock">
+            <div class="weapons" id="weapons"></div>
+            <button class="ult" id="ult" aria-label="Antibody burst"><span class="ult-face"><b id="ult-pct">0%</b><small>Burst</small></span></button>
+        </div>
+        <div class="overlay" id="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="overlay-title"></div>
+    </section>
+</div>
+<div class="sheet" id="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true">
+        <button class="sheet-close" id="sheet-close" aria-label="Close">×</button>
+        <div id="sheet-body"></div>
+    </div>
+</div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>

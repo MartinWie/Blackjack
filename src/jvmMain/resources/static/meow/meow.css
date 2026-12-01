@@ -1,4 +1,5 @@
 :root {
+    --top: max(10px, env(safe-area-inset-top));
     --cream: #F7F1EA;
     --paper: #FFFDFA;
     --ink: #7A4E3A;
@@ -13,6 +14,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 html, body { margin: 0; background: var(--cream); color: var(--ink); overflow-x: clip; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 
 body {
     font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
@@ -26,11 +28,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .wrap {
     margin: 0 auto;
     max-width: 520px;
-    padding: max(12px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+    min-height: 100dvh;
+    padding: var(--top) 16px max(20px, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     gap: 12px;
 }
+/* A tall phone's spare height sits above the board and above the controls, never in a band at the bottom. */
+.status, .toolbar { margin-top: auto; }
 
 /* --- header ------------------------------------------------------------- */
 
@@ -184,7 +189,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* --- message + actions --------------------------------------------------- */
 
 .message {
-    min-height: 70px; padding: 12px 16px; border-radius: 20px;
+    min-height: 74px; padding: 12px 16px; border-radius: 20px;
     background: var(--paper); box-shadow: var(--shadow);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
     text-align: center; font-size: 19px; font-weight: 800; line-height: 1.25;
@@ -274,7 +279,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet.closing .sheet-card { animation: slide-down .28s cubic-bezier(.5, 0, .9, .5) both; }
 .sheet[hidden] { display: none; }
 .sheet-card {
-    position: relative; width: min(520px, 100%); max-height: 82dvh; overflow: auto;
+    position: relative; width: min(520px, 100%); max-height: min(82dvh, calc(100dvh - var(--top) - 8px)); overflow: auto;
     padding: 22px 18px max(22px, env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0;
     background: var(--cream); box-shadow: 0 -10px 40px rgba(62, 44, 39, .25); animation: slide-up .42s cubic-bezier(.2, .9, .3, 1.05) both;
 }
@@ -375,12 +380,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 380px) {
     .logo h1 { font-size: 21px; }
     .logo img { width: 32px; height: 32px; }
-        .found .pill { font-size: 18px; min-width: 80px; }
+    .found .pill { font-size: 18px; min-width: 80px; }
     .fish svg { width: 30px; height: 21px; }
 }
 
-/* iPhone Safari blurs a strip under its status bar and, in a tab, reports no inset for it:
-   the top of the page keeps clear of it. Elsewhere the safe-area padding above holds. */
+/* The top of the page keeps clear of the status bar. iPhone Safari draws a tab under its status
+   bar, blurred, and reports no inset for it; a page on the Home Screen starts below it. */
 @supports (-webkit-touch-callout: none) {
-    .wrap { padding-top: max(28px, env(safe-area-inset-top)); }
+    @media (orientation: portrait) and (max-width: 600px) { :root { --top: max(62px, calc(env(safe-area-inset-top) + 10px)); } }
+    @media (display-mode: standalone) { :root { --top: max(10px, env(safe-area-inset-top)); } }
 }

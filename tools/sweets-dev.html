@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Sweet Swap dev page: the same head and body as sweetsPage.kt (keep the two in step), served by
+     tools/game-dev-server.mjs straight from the source tree. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#FFE3F1">
+    <title>Sweet Swap (dev)</title>
+    <link rel="stylesheet" href="/static/sweets/sweets.css">
+    <script src="/static/sweets/sweets-engine.js" defer></script>
+    <script src="/static/gift.js" defer></script>
+    <script src="/static/sweets/sweets.js" defer></script>
+</head>
+<body>
+<section class="screen" id="play">
+    <div class="topbar">
+        <div class="side"><button class="tool" id="levels-btn" aria-label="Levels" data-label="Levels"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg></button></div>
+        <div class="lvl"><strong id="lvl-num"></strong><small id="type-label"></small></div>
+        <div class="side end">
+            <button class="tool" id="restart-btn" aria-label="Restart" data-label="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+            <button class="tool" id="help-btn" aria-label="Rules" data-label="Rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1 .5-1.5 1.2-1.5 2.3v.5"/><circle cx="12" cy="18.5" r=".6"/></svg></button>
+        </div>
+    </div>
+    <div class="panel">
+        <div class="counter" id="counter-box"><span id="counter-label">Moves</span><b id="counter"></b></div>
+        <div class="goals" id="goals"></div>
+        <div class="scorebar"><i id="score-fill"></i><span class="star">★</span><span class="star">★</span><span class="star">★</span><b id="score">0</b></div>
+    </div>
+    <div class="stage" id="stage">
+        <div class="boardwrap" id="boardwrap"><div class="board" id="board"></div><div class="fx" id="fx"></div><div class="banner" id="banner"></div></div>
+        <p class="tip" id="tip"></p>
+    </div>
+    <div class="boosters" id="boosters"></div>
+</section>
+<div class="overlay" id="overlay" hidden>
+    <div class="card"><h2 id="ov-title"></h2><div class="big-stars" id="ov-stars"></div><p id="ov-text"></p><div class="goal-list" id="ov-goals"></div><div class="actions" id="ov-actions"></div></div>
+</div>
+<div class="sheet" id="sheet" hidden>
+    <div class="sheet-card"><button class="sheet-close" id="sheet-close" aria-label="Close">×</button><div id="sheet-body"></div></div>
+</div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>

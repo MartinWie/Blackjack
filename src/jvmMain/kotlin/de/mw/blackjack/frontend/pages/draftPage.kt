@@ -90,12 +90,7 @@ fun draftPage(): String = buildString {
                     id = "home"
                     div(classes = "hero") {
                         div(classes = "hero-art") { id = "hero-art" }
-                        p { +"Pick your army card by card. It grows every round. Three hearts each: lose a battle, lose a heart." }
-                    }
-                    button(classes = "big-btn") {
-                        id = "play-bot"
-                        span { +"Play" }
-                        small { id = "bot-line"; +"against the camp's best" }
+                        p { +"Pick cards. Grow your army. Win the battle." }
                     }
                     // The hidden custom mode: the mage at the foot of the rules shows it.
                     div(classes = "custom") {
@@ -110,7 +105,7 @@ fun draftPage(): String = buildString {
                             input(type = InputType.checkBox) { id = "custom-balance" }
                             span(classes = "switch-text") {
                                 strong { +"Catch-up cards" }
-                                small { +"Whoever is behind gets rarer cards, the leader plainer ones" }
+                                small { +"Rarer cards for whoever is behind" }
                             }
                             span(classes = "switch-knob") { attributes["aria-hidden"] = "true" }
                         }
@@ -118,13 +113,15 @@ fun draftPage(): String = buildString {
                             button(classes = "mid-btn") { id = "custom-play"; +"Play the bot" }
                             button(classes = "mid-btn") { id = "custom-room"; +"Open a room" }
                         }
-                        p(classes = "note") { +"Custom matches count for no trophies." }
+                        p(classes = "note") { +"No trophies in custom matches." }
                     }
                     div(classes = "friends") {
-                        h2 { +"Play a friend" }
-                        p(classes = "me") {
-                            +"You are "
-                            button(classes = "name-btn") { id = "my-name"; +"…" }
+                        div(classes = "head") {
+                            h2 { +"Play a friend" }
+                            p(classes = "me") {
+                                +"You are "
+                                button(classes = "name-btn") { id = "my-name"; +"…" }
+                            }
                         }
                         button(classes = "mid-btn") { id = "create-room"; +"Open a room" }
                         form(classes = "join") {
@@ -140,6 +137,12 @@ fun draftPage(): String = buildString {
                             button(type = ButtonType.submit, classes = "mid-btn") { +"Join" }
                         }
                         p(classes = "note") { id = "room-note" }
+                    }
+                    // The one big action, at the foot of the screen where the thumb is.
+                    button(classes = "big-btn") {
+                        id = "play-bot"
+                        span { +"Play" }
+                        small { id = "bot-line"; +"against the camp's best" }
                     }
                 }
 

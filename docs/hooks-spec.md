@@ -244,21 +244,34 @@ How `hooks.js` drives it (one renderer, one canvas, moved between the gear scree
 run; `resize()` is called after every move and on window resize):
 - The run: `preview(null)`, `setIsland(island)`, `setHero(eaten, loadout)`, then per tick
   `run.step(input); renderer.consume(run.events, run)`, and per animation frame
-  `frame(run, alpha, dt)`. A paused run gets no `frame` calls. Coins fly to the HUD's
+  `frame(run, alpha, dt)`. A paused run gets no `frame` calls, except one with dt 0 when the screen is resized. Coins fly to the HUD's
   counter: `setCoinTarget(x, y)` (0..1 of the canvas from the top left) and `onCoin(n)`,
   called as each lands, which the HUD counts up.
 - The gear screen: `setHero(eaten, loadout)` then `preview('hero')`, a slow turntable of
   Maw with its mutations and carried gear; `frame(null, 1, dt)` draws it every animation
-  frame. `setIsland` (a new run) leaves preview mode.
+  frame. A change of gear calls `setHero` alone, and the preview eases to the new frame
+  (`preview` frames at once). `setIsland` (a new run) leaves preview mode.
+- The camera's fit to the view follows a resize at once; only its zoom (Maw's size, the
+  boss, the end) eases, so a resize never plays as a zoom. `resize()` does nothing when
+  the canvas kept its size. The run's view is `100lvh` tall from the top, so Safari's bars
+  coming and going never resize it.
 - Screen space: up on the screen is -Z, right is +X; the joystick and the keys send
   `{x, z}` in those terms.
 
 ## UI (`hooks.js`)
 
-Screens: home (island map), gear (loadout, shop, level ups, stats from eating, the
-mutations), run (HUD: health, timer to the boss, coins, food eaten; joystick; pause),
-results (eaten, stats grown, coins, drops, unlocks), rules sheet. Save in localStorage
-`hooks.v1`. Registration in the house style like Cell Survivor: route `/hooks`, app key
+Screens: home (island map, the picked island's monsters and boss clock, Gear and one big
+Play naming the island), gear (Maw's preview over the four slots; a Gear tab of tiles for
+every piece, owned, for sale or locked, with one detail card that carries, levels up or
+buys; a Maw tab of stats from eating and the mutations), run (HUD: health, the boss's
+face and clock, food eaten, coins; joystick; pause), results (coins, food, eaten, stats
+grown, drops, unlocks; one big button and Gear and Map under it), help sheet behind "?".
+Show, don't tell: a few words at most, nothing opens by itself.
+
+A first visit (no runs in the save) goes straight into island 1, with a ghost of the stick
+until Maw first moves; later firsts (the first boss) get one toast. Those cues are kept in
+the save's `tips`. After a win the next island is the picked one, so every way back to
+Play (results, gear, map) plays it. Save in localStorage `hooks.v1`. Registration in the house style like Cell Survivor: route `/hooks`, app key
 `hooks`, hub card, icons in `static/img/games/hooks-*.png`, offline in `sw.js`.
 
 ## Balance check (`tools/hooks-check.mjs`, `npm run check:hooks`)
