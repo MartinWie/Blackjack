@@ -66,16 +66,27 @@ function bank(gained, minus) {
     }
     store.coins += Math.max(0, (gained.coins || 0) - ((minus && minus.coins) || 0));
 }
+/** Runs settled by another visit, the last few (an older save kept just one, as an object). */
+const SETTLED = 4;
+const settledList = () => (Array.isArray(store.settled) ? store.settled : store.settled && store.settled.id ? [store.settled] : []);
+const settledOf = (id) => settledList().find((x) => x.id === id) || null;
 /**
  * A run cut off by a closed tab left its gains in `pending`; the next visit (in any tab)
  * banks them and notes which run it was, so that run, if it comes back, banks only the rest.
  */
 function settlePending(mine) {
-    if (!store.pending) return;
-    if (mine && store.pending.id === mine) { store.pending = null; return; }
-    bank(store.pending);
-    store.settled = {id: store.pending.id, eaten: store.pending.eaten, coins: store.pending.coins};
+    const p = store.pending;
+    if (!p) return;
     store.pending = null;
+    if (mine && p.id === mine) return;
+    // A pending entry holds the run's gains so far: bank only what an earlier one of the same
+    // run did not, and remember the most banked of each kind.
+    const prev = settledOf(p.id);
+    bank(p, prev);
+    const eaten = {...(prev ? prev.eaten : {})};
+    for (const [k, n] of Object.entries(p.eaten || {})) eaten[k] = Math.max(eaten[k] || 0, n);
+    const entry = {id: p.id, eaten, coins: Math.max(p.coins || 0, prev ? prev.coins || 0 : 0)};
+    store.settled = [...settledList().filter((x) => x.id !== p.id), entry].slice(-SETTLED);
 }
 settlePending(null);
 save();
@@ -602,7 +613,7 @@ function finish() {
     const gained = run.gained, won = !!run.won;
     settlePending(runId);
     // Another tab may have banked part of this run from its pending save.
-    bank(gained, store.settled && store.settled.id === runId ? store.settled : null);
+    bank(gained, settledOf(runId));
     const got = [];
     // The engine drops a boss's gear only when it is not owned yet.
     for (const id of gained.drops || []) {
@@ -740,6 +751,8 @@ els.run.addEventListener('pointercancel', release);
 
 const KEYMAP = {KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r'};
 addEventListener('keydown', (e) => {
+    // A held key repeats: it may keep moving Maw, but never flips pause again.
+    if (e.repeat && !KEYMAP[e.code]) return;
     if (e.key === 'Escape') {
         if (!els.sheet.hidden) closeSheet();
         else if (screen === 'run' && run && !run.over) (paused ? resume() : pause());

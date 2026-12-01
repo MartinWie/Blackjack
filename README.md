@@ -15,10 +15,11 @@ The same server hosts more games behind a launcher at `/`:
 | `/draft` | Draft Battle, a card draft and an auto-battle with three hearts; solo or in a room | solo offline |
 | `/cells` | Cell Survivor, a white blood cell holding off virus chains | offline |
 | `/hooks` | Hookmaw, a 3D swamp creature that hooks monsters and eats them | offline |
+| `/quill` | Quillby, a 3D hedgehog clearing garden rooms: dodge on the move, shoot standing still | offline |
 | `/marbles` | Marbles, realtime multiplayer odd/even (ported from `MarbleGame`) | online |
 
 `/` follows the subdomain: `blackjack.*` opens the lobby, `meow.*`, `sweets.*`, `picnic.*`,
-`draft.*`, `cells.*` and `hooks.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
+`draft.*`, `cells.*`, `hooks.*` and `quill.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
 
 Each game installs to the home screen as its own app: a browser installs one app per origin,
 so every game has a subdomain and a manifest at `/manifest/{app}.webmanifest` (`Apps.kt`).
@@ -37,6 +38,7 @@ npm run check:picnic       # Ant Picnic levels: winnable by their own eating ord
 npm run check:draft        # Draft Battle: deterministic battles, the troop ring, fair seats and cards, a bot that drafts
 npm run check:cells        # Cell Survivor: seeded chapters, the difficulty curve a bot finds, a cheap bullet hell
 npm run check:hooks        # Hookmaw: a seeded engine, the campaign a kiting bot plays, a cheap full crowd
+npm run check:quill        # Quillby: a seeded engine, the campaign a dodging bot plays, a cheap room of bullets
 ```
 
 Phone: `http://<your-mac-ip>:8090` on the same wifi — `start.sh` prints the address.
@@ -325,6 +327,33 @@ the engine is seeded and knows nothing of the screen, `npm run check:hooks` play
 campaign in Node. While working on it, `PORT=8101 node tools/hooks-dev-server.mjs` serves
 the page from the source tree with no jar to rebuild.
 
+## Quillby
+
+Quillby is a small round hedgehog with a brave face and a back full of quills. Garden pests
+have taken over the land and he clears it room by room. The one rule: **move to dodge,
+stand still to shoot.** While the thumb is on the screen (or a key is down) he runs and
+does not attack; the tick it lets go he stops dead, turns to the nearest pest and fires on
+his own for as long as he stands. Dodge, stop, shoot, dodge.
+
+A chapter is 15 walled rooms, each fitting a phone held upright. Clearing one opens the
+gate at the top; rooms 5 and 10 hold a mini boss, room 15 the chapter's boss, and after
+rooms 4 and 9 the Old Owl offers a heal or one more skill. Kills drop sparks; every level
+up pauses the room on three skill cards (more quills and their angles, fire, frost,
+poison, bolt, stats, leaves, a bird, and more), which stack and last for that run only.
+Between runs coins buy and level up gear to 10: a weapon (which changes how the quills
+fly), armour, two rings and a buddy. A chapter boss drops a piece the first time it falls.
+Five chapters, each opened by clearing the one before; dying keeps the coins and gear.
+
+It is built like Hookmaw, from four files in `static/quill/`: `quill-engine.js` holds every
+rule and steps a run at a fixed tick with no three.js and no DOM, `quill-models.js` builds
+the low-poly hedgehog, pests and props, `quill-render.js` draws a room (a fixed camera per
+room, instanced pests and bullets, the effects, a quality step-down) and `quill.js` is the
+page: the garden map, gear, the run's HUD, the skill cards, the owl, the loop, input and the
+save (`quill.v1` in localStorage). `docs/quill-spec.md` is the contract between them.
+`npm run check:quill` plays the campaign in Node with a bot that dodges. While working on
+it, `GAME=quill PORT=8111 node tools/game-dev-server.mjs` serves the page from the source
+tree with no jar to rebuild.
+
 ## Deploying
 
 ```bash
@@ -409,7 +438,8 @@ jvmMain/      the server
   resources/static/sweets/   Sweet Swap: sweets-engine.js (rules, levels, bot), sweets.js
   resources/static/picnic/   Ant Picnic: picnic-pics.js, picnic-engine.js, picnic.js
   resources/static/hooks/    Hookmaw: hooks-engine.js, hooks-models.js, hooks-render.js, hooks.js
-  resources/static/vendor/three/  three.js, for Hookmaw
+  resources/static/quill/    Quillby: quill-engine.js, quill-models.js, quill-render.js, quill.js
+  resources/static/vendor/three/  three.js, for Hookmaw and Quillby
   resources/static/gift.js   the power-up gift the offline games share
 jsMain/       SoloTable.kt — the browser's handle on a Room; becomes vendor/engine.js
 tools/        solo-session.mjs — plays the offline path headlessly in Node
