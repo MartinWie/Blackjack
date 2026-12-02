@@ -12,7 +12,7 @@ RUN npx tailwindcss --minify -i ./src/jvmMain/resources/static/input.css \
 
 # Stage 1b — the game checks. Draft Battle's battles, troop ring and card balance (no card
 # the obvious pick of its rarity), Cell Survivor's difficulty curve and the campaigns of
-# Hookmaw and Quillby must pass, or the image does not build and nothing ships. The jar stage below copies the
+# Hookmaw and Quillby, and Heist Hop's bot matches must pass, or the image does not build and nothing ships. The jar stage below copies the
 # marker, so this stage always runs.
 FROM node:20-alpine AS checks
 WORKDIR /app
@@ -21,10 +21,11 @@ COPY src/jvmMain/resources/static/draft ./src/jvmMain/resources/static/draft
 COPY src/jvmMain/resources/static/cells ./src/jvmMain/resources/static/cells
 COPY src/jvmMain/resources/static/hooks ./src/jvmMain/resources/static/hooks
 COPY src/jvmMain/resources/static/quill ./src/jvmMain/resources/static/quill
+COPY src/jvmMain/resources/static/heist ./src/jvmMain/resources/static/heist
 COPY src/jvmMain/kotlin/de/mw/draft/DraftRoom.kt ./src/jvmMain/kotlin/de/mw/draft/DraftRoom.kt
 # Speed limits depend on the machine; here they are reported, not enforced.
 ENV NO_TIMING=1
-RUN node tools/draft-check.mjs && node tools/draft-cards.mjs && node tools/cells-check.mjs && node tools/hooks-check.mjs && node tools/quill-check.mjs && touch /app/checked
+RUN node tools/draft-check.mjs && node tools/draft-cards.mjs && node tools/cells-check.mjs && node tools/hooks-check.mjs && node tools/quill-check.mjs && node tools/heist-check.mjs && touch /app/checked
 
 # Offline play: every file the service worker precaches exists. A stage of its own, so a
 # static change elsewhere does not rerun the battle checks above.

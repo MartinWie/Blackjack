@@ -26,6 +26,7 @@ private val games = listOf(
     Game("/cells", "Cell Survivor", "Guard the heart from virus chains", "/static/img/games/cells-192.png", "from-teal-300/25", offline = true, badge = "Offline", subdomain = "cells"),
     Game("/hooks", "Hookmaw", "Hook monsters, eat them, grow", "/static/img/games/hooks-192.png", "from-lime-400/25", offline = true, badge = "Offline", subdomain = "hooks"),
     Game("/quill", "Quillby", "Dodge, stand still, fire quills", "/static/img/games/quill-192.png", "from-orange-300/25", offline = true, badge = "Offline", subdomain = "quill"),
+    Game("/heist", "Heist Hop", "Hop past traps to the gold, then build a vault for friends", "/static/img/games/heist-192.png", "from-yellow-300/25", offline = true, badge = "Offline", subdomain = "heist"),
     Game("/marbles", "Marbles", "Guess odd or even with friends", "/static/img/games/marbles-192.png", "from-sky-400/25", offline = false, badge = "Online", subdomain = "marbles"),
 )
 

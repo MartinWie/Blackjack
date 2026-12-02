@@ -16,10 +16,11 @@ The same server hosts more games behind a launcher at `/`:
 | `/cells` | Cell Survivor, a white blood cell holding off virus chains | offline |
 | `/hooks` | Hookmaw, a 3D swamp creature that hooks monsters and eats them | offline |
 | `/quill` | Quillby, a 3D hedgehog clearing garden rooms: dodge on the move, shoot standing still | offline |
+| `/heist` | Heist Hop, a party platformer of mouse thieves: grab a trap, place it, race the bots to the gold; vaults shared as links | offline |
 | `/marbles` | Marbles, realtime multiplayer odd/even (ported from `MarbleGame`) | online |
 
 `/` follows the subdomain: `blackjack.*` opens the lobby, `meow.*`, `sweets.*`, `picnic.*`,
-`draft.*`, `cells.*`, `hooks.*` and `quill.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
+`draft.*`, `cells.*`, `hooks.*`, `quill.*` and `heist.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
 
 Each game installs to the home screen as its own app: a browser installs one app per origin,
 so every game has a subdomain and a manifest at `/manifest/{app}.webmanifest` (`Apps.kt`).
@@ -39,6 +40,7 @@ npm run check:draft        # Draft Battle: deterministic battles, the troop ring
 npm run check:cells        # Cell Survivor: seeded chapters, the difficulty curve a bot finds, a cheap bullet hell
 npm run check:hooks        # Hookmaw: a seeded engine, the campaign a kiting bot plays, a cheap full crowd
 npm run check:quill        # Quillby: a seeded engine, the campaign a dodging bot plays, a cheap room of bullets
+npm run check:heist        # Heist Hop: clearable vaults, the controls, the scoring rule, links, bot matches that finish
 ```
 
 Phone: `http://<your-mac-ip>:8090` on the same wifi — `start.sh` prints the address.
@@ -354,6 +356,33 @@ save (`quill.v1` in localStorage). `docs/quill-spec.md` is the contract between 
 it, `GAME=quill PORT=8111 node tools/game-dev-server.mjs` serves the page from the source
 tree with no jar to rebuild.
 
+## Heist Hop
+
+Masked mouse thieves raid a one-screen vault guarded by a cat. The thief runs by itself and
+turns at walls; a tap jumps, a tap against a wall jumps off it. Runs are short, precise and
+retried often. A solo match against three bots goes in rounds: a party box offers one piece
+more than there are thieves (saw, spikes, a guard cat, a cannon, a crumble block, a spring, a
+plank, dynamite) and whoever trails picks first; everyone puts their piece in the shared
+vault; then all thieves run at once as ghosts. Gold only goes to thieves who get out while
+someone else does not (10, 5 more for the first, 3 to a trap's owner per rival caught):
+everyone out or nobody out scores nothing. First to 40 gold wins, and the vault keeps every
+piece from round to round.
+
+Anyone can build a vault of their own from a base layout and up to 12 pieces, clear it once
+and share it as a link: the vault, the builder's clearing run and name fit in the URL
+fragment, so nothing is stored anywhere. A friend raids it and sends back a result link,
+which replays their best run on the builder's phone.
+
+`heist-engine.js` holds every rule at a fixed 60 Hz tick in integers, so a run is just its
+tap ticks and replays the same on every phone (that is also what lets a link prove it can
+be cleared). A breadth-first solver finds a way through a vault in tens of milliseconds; a
+placement that would leave no way through with some room for error is refused, so a vault
+can never be sealed. Bots pick, place traps where they lengthen the current path, and run
+that path with a tick of jitter and an occasional slip, finding a new way after a slip like
+a player would; they think in a worker (`heist-bot.js`). `docs/heist-spec.md` is the
+contract; `npm run check:heist` plays bot matches to the end. Live rooms are not built yet.
+While working on it, `GAME=heist PORT=8130 node tools/game-dev-server.mjs`.
+
 ## Deploying
 
 ```bash
@@ -439,6 +468,7 @@ jvmMain/      the server
   resources/static/picnic/   Ant Picnic: picnic-pics.js, picnic-engine.js, picnic.js
   resources/static/hooks/    Hookmaw: hooks-engine.js, hooks-models.js, hooks-render.js, hooks.js
   resources/static/quill/    Quillby: quill-engine.js, quill-models.js, quill-render.js, quill.js
+  resources/static/heist/    Heist Hop: heist-engine.js, heist-bot.js (worker), heist.js
   resources/static/vendor/three/  three.js, for Hookmaw and Quillby
   resources/static/gift.js   the power-up gift the offline games share
 jsMain/       SoloTable.kt — the browser's handle on a Room; becomes vendor/engine.js

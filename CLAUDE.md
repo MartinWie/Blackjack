@@ -5,8 +5,9 @@ The same server also hosts a launcher (`/`, `/games`), Marbles (`/marbles`, pack
 `de.mw.marbles`), Hide & Meow (`/meow`, `static/meow/`), Sweet Swap (`/sweets`,
 `static/sweets/`), Ant Picnic (`/picnic`, `static/picnic/`), Draft Battle
 (`/draft`, `static/draft/`, rooms in `de.mw.draft`), Cell Survivor (`/cells`,
-`static/cells/`), Hookmaw (`/hooks`, `static/hooks/`, spec in `docs/hooks-spec.md`) and
-Quillby (`/quill`, `static/quill/`, spec in `docs/quill-spec.md`).
+`static/cells/`), Hookmaw (`/hooks`, `static/hooks/`, spec in `docs/hooks-spec.md`),
+Quillby (`/quill`, `static/quill/`, spec in `docs/quill-spec.md`) and Heist Hop (`/heist`,
+`static/heist/`, spec in `docs/heist-spec.md`).
 Read `README.md` first; it covers the stack, the rules and the trade-offs. This file is
 what a change needs to know.
 
@@ -70,7 +71,7 @@ what a change needs to know.
   base armies; none may clearly beat more than two thirds of them. Card strength lives in
   the engine's `POWER` table; after a rules change run `node tools/draft-cards.mjs --tune`
   and keep what it writes. The Dockerfile runs these checks, `check:cells`,
-  `check:hooks` and `check:quill`, so a failing check stops the deploy.
+  `check:hooks`, `check:quill` and `check:heist`, so a failing check stops the deploy.
 - **Cell Survivor's chapters are seeds** (`chapter(n)`), and its difficulty curve is
   set by `check:cells`'s bot: a change to weapons or wave health moves every chapter.
 - **Both canvas games are built for crowds.** No allocations in a frame's hot loops,
@@ -99,6 +100,12 @@ what a change needs to know.
   nothing; the stick ignores buttons and overlays and lets go when a level up or the owl
   opens, and the cards answer only after a short pause, so a thumb still on the glass picks
   nothing.
+- **Heist Hop is integer and seeded** (`heist-engine.js`: no `Math.random`, sin, cos, pow,
+  sqrt; `check:heist` scans for them). A run is its tap ticks, which is what vault links,
+  result links and bot ghosts rely on: a physics change breaks every shared link, so bump
+  the link version byte with it. Layouts must stay clearable empty, and a placement must
+  leave a path with `FAIR` margin, so a vault can never be sealed. Rooms are not built; when
+  they are, model them on `de.mw.draft` (relay picks, placements and taps, sweep by code).
 - Hide & Meow's track and endless boards share `generate`; endless indices start at
   `ENDLESS_BASE` so the two never hand out the same board.
 
@@ -136,6 +143,7 @@ npm run check:draft  # Draft Battle: deterministic battles, the ring, card again
 npm run check:cells  # Cell Survivor: seeded chapters and the difficulty curve
 npm run check:hooks  # Hookmaw: seeded engine, the campaign bot, a full crowd stays fast
 npm run check:quill  # Quillby: seeded engine, the dodging campaign bot, a room of bullets stays fast
+npm run check:heist  # Heist Hop: clearable vaults, controls, scoring, links, bot matches finish
 npm run check:offline # the service worker's shell: every file exists, every game file is in it
 bash start.sh        # Tailwind, engine bundle, jar, run
 ```
