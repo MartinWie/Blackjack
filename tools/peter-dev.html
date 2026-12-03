@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- Schwarzer Peter dev page: the same markup as peterPage.kt (keep the two in step; the install tags are left out),
+     served by tools/game-dev-server.mjs straight from the source tree:
+       GAME=peter PORT=8140 node tools/game-dev-server.mjs
+     The API needs the real server; /peter?mock=5 fakes a room in the page (&at=lobby|deal|mine|holder|other|over|play). -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#1B2433">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Schwarzer Peter (dev)</title>
+    <link rel="icon" href="/static/img/games/peter-192.png" type="image/png">
+    <link rel="stylesheet" href="/static/peter/peter.css">
+    <script src="/static/peter/qr.js" defer></script>
+    <script src="/static/peter/peter.js" defer></script>
+</head>
+<body>
+<div id="app"></div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>

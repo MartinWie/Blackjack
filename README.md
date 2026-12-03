@@ -17,10 +17,11 @@ The same server hosts more games behind a launcher at `/`:
 | `/hooks` | Hookmaw, a 3D swamp creature that hooks monsters and eats them | offline |
 | `/quill` | Quillby, a 3D hedgehog clearing garden rooms: dodge on the move, shoot standing still | offline |
 | `/heist` | Heist Hop, a party platformer of mouse thieves: grab a trap, place it, race the bots to the gold; vaults shared as links | offline |
+| `/peter` | Schwarzer Peter, live Old Maid for 2 to 12 phones in a room, with bluffing | online |
 | `/marbles` | Marbles, realtime multiplayer odd/even (ported from `MarbleGame`) | online |
 
 `/` follows the subdomain: `blackjack.*` opens the lobby, `meow.*`, `sweets.*`, `picnic.*`,
-`draft.*`, `cells.*`, `hooks.*`, `quill.*` and `heist.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
+`draft.*`, `cells.*`, `hooks.*`, `quill.*`, `heist.*` and `peter.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
 
 Each game installs to the home screen as its own app: a browser installs one app per origin,
 so every game has a subdomain and a manifest at `/manifest/{app}.webmanifest` (`Apps.kt`).
@@ -383,6 +384,22 @@ a player would; they think in a worker (`heist-bot.js`). `docs/heist-spec.md` is
 contract; `npm run check:heist` plays bot matches to the end. Live rooms are not built yet.
 While working on it, `GAME=heist PORT=8130 node tools/game-dev-server.mjs`.
 
+## Schwarzer Peter
+
+The traditional German Old Maid, live only: 2 to 12 phones in one room, no bots. Pairs of
+animals plus one soot cat; everyone lays down their pairs, then each draws a face-down card
+from the next player who still holds cards. Whoever is left with the Peter loses, gets a
+Peter on their count and wears soot until the next game is over. The bluffing is the game:
+you can reorder or shuffle your hand, raise one card while your neighbour chooses, and both
+of you watch the drawer's finger move over the cards live.
+
+Hidden information, so `de.mw.peter.PeterRoom` decides everything: it deals with the server's
+RNG, validates every draw, runs a 12 s clock (then draws at random) and sends each phone only
+its own hand and everyone else's counts. Away and gone phones, leaving mid-game and the deck
+table are in `docs/peter-spec.md`. Rooms have 4-digit codes, a QR code on the host's screen,
+and a page that needs no reading. Rooms live in `PeterRooms` with their own `PeterEvents`,
+swept like Draft Battle's.
+
 ## Deploying
 
 ```bash
@@ -469,6 +486,7 @@ jvmMain/      the server
   resources/static/hooks/    Hookmaw: hooks-engine.js, hooks-models.js, hooks-render.js, hooks.js
   resources/static/quill/    Quillby: quill-engine.js, quill-models.js, quill-render.js, quill.js
   resources/static/heist/    Heist Hop: heist-engine.js, heist-bot.js (worker), heist.js
+  kotlin/de/mw/peter/        Schwarzer Peter rooms; resources/static/peter/ its page (peter.js, qr.js)
   resources/static/vendor/three/  three.js, for Hookmaw and Quillby
   resources/static/gift.js   the power-up gift the offline games share
 jsMain/       SoloTable.kt — the browser's handle on a Room; becomes vendor/engine.js

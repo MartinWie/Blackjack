@@ -28,7 +28,7 @@ check(keys.length > 0 && !badManifests.length, `every precached manifest is an a
 // Every file of the client games is precached, art included.
 const files = [];
 const walk = (dir) => { for (const f of readdirSync(dir)) { if (f.startsWith('.')) continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (!p.endsWith('.gz')) files.push(p.slice(ROOT.length)); } };
-for (const game of ['meow', 'sweets', 'picnic', 'draft', 'cells', 'hooks', 'quill', 'heist']) walk(join(ROOT, 'static', game));
+for (const game of ['meow', 'sweets', 'picnic', 'draft', 'cells', 'hooks', 'quill', 'heist', 'peter']) walk(join(ROOT, 'static', game));
 const forgotten = files.filter((p) => !shell.includes(p));
 check(!forgotten.length, `all ${files.length} files of the client games are precached${forgotten.length ? `; not ${forgotten.join(', ')}` : ''}`);
 

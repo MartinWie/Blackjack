@@ -6,8 +6,9 @@ The same server also hosts a launcher (`/`, `/games`), Marbles (`/marbles`, pack
 `static/sweets/`), Ant Picnic (`/picnic`, `static/picnic/`), Draft Battle
 (`/draft`, `static/draft/`, rooms in `de.mw.draft`), Cell Survivor (`/cells`,
 `static/cells/`), Hookmaw (`/hooks`, `static/hooks/`, spec in `docs/hooks-spec.md`),
-Quillby (`/quill`, `static/quill/`, spec in `docs/quill-spec.md`) and Heist Hop (`/heist`,
-`static/heist/`, spec in `docs/heist-spec.md`).
+Quillby (`/quill`, `static/quill/`, spec in `docs/quill-spec.md`), Heist Hop (`/heist`,
+`static/heist/`, spec in `docs/heist-spec.md`) and Schwarzer Peter (`/peter`, `static/peter/`,
+rooms in `de.mw.peter`, spec in `docs/peter-spec.md`).
 Read `README.md` first; it covers the stack, the rules and the trade-offs. This file is
 what a change needs to know.
 
@@ -106,6 +107,11 @@ what a change needs to know.
   the link version byte with it. Layouts must stay clearable empty, and a placement must
   leave a path with `FAIR` margin, so a vault can never be sealed. Rooms are not built; when
   they are, model them on `de.mw.draft` (relay picks, placements and taps, sweep by code).
+- **Schwarzer Peter is hidden information, so the server decides everything**: it deals,
+  validates every draw and sends each phone only its own hand plus counts (`PeterRoom.snapshot`;
+  `PeterRoomTest` holds that). `peter.js` never decides a pair or a loser. The UI must play
+  without reading: pictures, numbers, colour and motion carry every state; words are decoration.
+  Hover frames ride the state stream (`hv`); `PeterRooms.sweep` cleans rooms and `PeterEvents`.
 - Hide & Meow's track and endless boards share `generate`; endless indices start at
   `ENDLESS_BASE` so the two never hand out the same board.
 
@@ -119,7 +125,7 @@ what a change needs to know.
   what bounds a long run — a seat is freed only when its player disconnects, and a tab
   left open never does.
   Draft Battle's `DraftRooms.rooms` and `DraftEvents` follow the same rules in
-  `DraftRooms.sweep`; each kind of room has its own `RoomStreams`, since codes of two
+  `DraftRooms.sweep`, Schwarzer Peter's `PeterRooms.rooms` and `PeterEvents` in `PeterRooms.sweep`; each kind of room has its own `RoomStreams`, since codes of two
   kinds may collide.
 - `GET /metrics` reports rooms, streams, stream_rooms and heap. Over a long run all
   of them must come back down when people stop playing; if `stream_rooms` exceeds

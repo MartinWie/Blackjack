@@ -14,6 +14,7 @@ import de.mw.blackjack.frontend.pages.heistPage
 import de.mw.blackjack.frontend.pages.quillPage
 import de.mw.blackjack.frontend.pages.sweetsPage
 import de.mw.blackjack.frontend.pages.offlinePage
+import de.mw.blackjack.frontend.pages.peterPage
 import de.mw.blackjack.frontend.pages.tablePage
 import de.mw.blackjack.game.Action
 import de.mw.blackjack.game.Room
@@ -26,6 +27,9 @@ import de.mw.draft.DraftEvents
 import de.mw.draft.DraftRooms
 import de.mw.draft.draftApi
 import de.mw.marbles.marblesGameCount
+import de.mw.peter.PeterEvents
+import de.mw.peter.PeterRooms
+import de.mw.peter.peterApi
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.http.content.*
@@ -112,6 +116,9 @@ fun Application.configureRouting() {
                     "draft_rooms ${DraftRooms.count()}\n" +
                     "draft_streams ${DraftEvents.streamCount()}\n" +
                     "draft_stream_rooms ${DraftEvents.codes().size}\n" +
+                    "peter_rooms ${PeterRooms.count()}\n" +
+                    "peter_streams ${PeterEvents.streamCount()}\n" +
+                    "peter_stream_rooms ${PeterEvents.codes().size}\n" +
                     "heap_mb $heapMb\n",
             )
         }
@@ -131,6 +138,7 @@ fun Application.configureRouting() {
                 "hooks" -> call.respondText(hooksPage(), ContentType.Text.Html)
                 "quill" -> call.respondText(quillPage(), ContentType.Text.Html)
                 "heist" -> call.respondText(heistPage(), ContentType.Text.Html)
+                "peter" -> call.respondText(peterPage(), ContentType.Text.Html)
                 "marbles" -> call.respondRedirect("/marbles")
                 else -> call.respondText(hubPage(), ContentType.Text.Html)
             }
@@ -161,7 +169,11 @@ fun Application.configureRouting() {
 
         get("/heist") { call.respondText(heistPage(), ContentType.Text.Html) }
 
+        get("/peter") { call.respondText(peterPage(), ContentType.Text.Html) }
+
         draftApi()
+
+        peterApi()
 
         get("/blackjack") {
             val player = call.player()
