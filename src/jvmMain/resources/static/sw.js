@@ -1,7 +1,7 @@
 /**
  * Offline shell. The launcher, solo blackjack and the client games (Hide & Meow, Sweet
  * Swap, Ant Picnic, solo Draft Battle, Cell Survivor, Hookmaw, Quillby, Heist Hop) run with no network; shared
- * tables, Draft Battle and Schwarzer Peter rooms and marbles need the server, but everything the browser needs to *be*
+ * tables, Draft Battle, Schwarzer Peter, Meiern and Durak rooms and marbles need the server, but everything the browser needs to *be*
  * the app — stylesheet, scripts, anime.js, three.js — is cached here, so a cold
  * start on a bad connection is instant and a dropped one lands on /offline instead
  * of the browser's error page.
@@ -20,6 +20,8 @@ const SHELL = [
     '/quill',
     '/heist',
     '/peter',
+    '/meiern',
+    '/durak',
     '/offline',
     '/solo',
     '/static/hub.js',
@@ -228,6 +230,15 @@ const SHELL = [
     '/static/peter/img/back.webp',
     '/static/peter/img/peter.webp',
     '/static/peter/img/soot.webp',
+    '/static/meiern/meiern.js',
+    '/static/meiern/meiern.css',
+    '/static/meiern/img/cup.webp',
+    '/static/meiern/img/mat.webp',
+    '/static/durak/durak.js',
+    '/static/durak/durak.css',
+    '/static/durak/img/back.webp',
+    '/static/durak/img/cap.webp',
+    '/static/durak/img/felt.webp',
     '/static/vendor/three/three.module.min.js',
     '/static/vendor/three/three.core.js',
     '/static/vendor/engine.js',
@@ -252,6 +263,8 @@ const SHELL = [
     '/static/img/games/quill-192.png',
     '/static/img/games/heist-192.png',
     '/static/img/games/peter-192.png',
+    '/static/img/games/meiern-192.png',
+    '/static/img/games/durak-192.png',
     '/static/img/games/marbles-192.png',
     '/static/install.js',
     // Home-screen icons and manifests, so an installed game opens with no network at all.
@@ -265,6 +278,8 @@ const SHELL = [
     '/static/img/games/quill-180.png',
     '/static/img/games/heist-180.png',
     '/static/img/games/peter-180.png',
+    '/static/img/games/meiern-180.png',
+    '/static/img/games/durak-180.png',
     '/manifest/games.webmanifest',
     '/manifest/blackjack.webmanifest',
     '/manifest/meow.webmanifest',
@@ -276,6 +291,8 @@ const SHELL = [
     '/manifest/quill.webmanifest',
     '/manifest/heist.webmanifest',
     '/manifest/peter.webmanifest',
+    '/manifest/meiern.webmanifest',
+    '/manifest/durak.webmanifest',
 ];
 
 self.addEventListener('install', (event) => {

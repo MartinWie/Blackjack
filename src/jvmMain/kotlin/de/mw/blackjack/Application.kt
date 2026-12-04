@@ -5,6 +5,8 @@ import de.mw.blackjack.plugins.configureRouting
 import de.mw.blackjack.plugins.configureSessions
 import de.mw.draft.DraftRooms
 import de.mw.peter.PeterRooms
+import de.mw.meiern.MeiernRooms
+import de.mw.durak.DurakRooms
 import de.mw.marbles.configureMarbles
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -45,4 +47,6 @@ fun Application.module() {
     RoomRegistry.start()
     DraftRooms.start()
     PeterRooms.start()
+    MeiernRooms.start()
+    DurakRooms.start()
 }

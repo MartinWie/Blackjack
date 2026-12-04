@@ -18,10 +18,12 @@ The same server hosts more games behind a launcher at `/`:
 | `/quill` | Quillby, a 3D hedgehog clearing garden rooms: dodge on the move, shoot standing still | offline |
 | `/heist` | Heist Hop, a party platformer of mouse thieves: grab a trap, place it, race the bots to the gold; vaults shared as links | offline |
 | `/peter` | Schwarzer Peter, live Old Maid for 2 to 12 phones in a room, with bluffing | online |
+| `/meiern` | Meiern (Mäxchen), live dice bluffing for 2 to 12 phones in a room | online |
+| `/durak` | Durak, the Russian card game, live for 2 to 6 phones in a room | online |
 | `/marbles` | Marbles, realtime multiplayer odd/even (ported from `MarbleGame`) | online |
 
 `/` follows the subdomain: `blackjack.*` opens the lobby, `meow.*`, `sweets.*`, `picnic.*`,
-`draft.*`, `cells.*`, `hooks.*`, `quill.*`, `heist.*` and `peter.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
+`draft.*`, `cells.*`, `hooks.*`, `quill.*`, `heist.*`, `peter.*`, `meiern.*` and `durak.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
 
 Each game installs to the home screen as its own app: a browser installs one app per origin,
 so every game has a subdomain and a manifest at `/manifest/{app}.webmanifest` (`Apps.kt`).
@@ -400,6 +402,39 @@ table are in `docs/peter-spec.md`. Rooms have 4-digit codes, a QR code on the ho
 and a page that needs no reading. Rooms live in `PeterRooms` with their own `PeterEvents`,
 swept like Draft Battle's.
 
+## Meiern
+
+The dice and bluffing game (also Mäxchen or Lügen), live only: 2 to 12 phones in one room,
+no bots. The player with the cup shakes it, peeks under it and announces a value that beats
+the last one, true or not, then passes the cup. The next player believes (takes the cup,
+rolls, must announce more) or doubts (the cup is lifted: a lie costs the announcer a beer
+mat, a true claim the doubter; a wrongly doubted Mäxchen costs two). Out at no mats; the last
+one standing wins. The host picks the mats (1 to 9) and two variants: announce without
+looking, and 21 cannot be beaten.
+
+Hidden information, so `de.mw.meiern.MeiernRoom` rolls with `SecureRandom`, validates every
+move, runs the clocks (then makes the fair move) and shows the dice only to the roller after
+their peek and to everyone when the cup is lifted. The roller's peek is relayed as a cup tilt.
+The page needs no reading; it reuses Peter's QR encoder and animal faces. Rooms live in
+`MeiernRooms` with their own `MeiernEvents`, swept like Peter's; the contract is
+`docs/meiern-spec.md`.
+
+## Durak
+
+The Russian card game, live only: 2 to 6 phones in one room, no bots. 36 cards, trump from the
+card under the deck, hands refilled to 6. The attacker leads, everyone else may throw in cards
+of a rank on the table (Podkidnoy), the defender beats each card or takes them all; whoever is
+left holding cards is the Durak, gets a mark on their count and wears the fool's cap until the
+next game is over. The host can switch on Perevodnoy (pass the attack on with a same-rank
+card), shown as a picture.
+
+Hidden information, so `de.mw.durak.DurakRoom` decides everything: it shuffles with the server's
+RNG, validates every card, runs one clock per bout step (20 s to lead or defend, 7 s to throw in;
+running out leads the lowest card, takes, or passes) and sends each phone only its own hand and
+counts. Faces are drawn in SVG and CSS, so the art is only the back, the felt and the cap. The
+contract is `docs/durak-spec.md`; rooms live in `DurakRooms` with their own `DurakEvents`, swept
+like Peter's.
+
 ## Deploying
 
 ```bash
@@ -487,6 +522,8 @@ jvmMain/      the server
   resources/static/quill/    Quillby: quill-engine.js, quill-models.js, quill-render.js, quill.js
   resources/static/heist/    Heist Hop: heist-engine.js, heist-bot.js (worker), heist.js
   kotlin/de/mw/peter/        Schwarzer Peter rooms; resources/static/peter/ its page (peter.js, qr.js)
+  kotlin/de/mw/meiern/       Meiern rooms; resources/static/meiern/ its page (meiern.js)
+  kotlin/de/mw/durak/        Durak rooms; resources/static/durak/ its page (durak.js)
   resources/static/vendor/three/  three.js, for Hookmaw and Quillby
   resources/static/gift.js   the power-up gift the offline games share
 jsMain/       SoloTable.kt — the browser's handle on a Room; becomes vendor/engine.js

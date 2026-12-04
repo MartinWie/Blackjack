@@ -7,8 +7,10 @@ The same server also hosts a launcher (`/`, `/games`), Marbles (`/marbles`, pack
 (`/draft`, `static/draft/`, rooms in `de.mw.draft`), Cell Survivor (`/cells`,
 `static/cells/`), Hookmaw (`/hooks`, `static/hooks/`, spec in `docs/hooks-spec.md`),
 Quillby (`/quill`, `static/quill/`, spec in `docs/quill-spec.md`), Heist Hop (`/heist`,
-`static/heist/`, spec in `docs/heist-spec.md`) and Schwarzer Peter (`/peter`, `static/peter/`,
-rooms in `de.mw.peter`, spec in `docs/peter-spec.md`).
+`static/heist/`, spec in `docs/heist-spec.md`), Schwarzer Peter (`/peter`, `static/peter/`,
+rooms in `de.mw.peter`, spec in `docs/peter-spec.md`), Meiern (`/meiern`, `static/meiern/`,
+rooms in `de.mw.meiern`, spec in `docs/meiern-spec.md`) and Durak (`/durak`, `static/durak/`,
+rooms in `de.mw.durak`, spec in `docs/durak-spec.md`).
 Read `README.md` first; it covers the stack, the rules and the trade-offs. This file is
 what a change needs to know.
 
@@ -112,6 +114,14 @@ what a change needs to know.
   `PeterRoomTest` holds that). `peter.js` never decides a pair or a loser. The UI must play
   without reading: pictures, numbers, colour and motion carry every state; words are decoration.
   Hover frames ride the state stream (`hv`); `PeterRooms.sweep` cleans rooms and `PeterEvents`.
+- **Meiern follows Peter**: `MeiernRoom` rolls, judges and times out every move; a view holds the
+  dice only for the roller after their peek and for everyone once the cup is lifted
+  (`MeiernRoomTest`). `meiern.js` mirrors the value order only to grey out the picker. Cup lifts
+  ride the stream (`lf`); `MeiernRooms.sweep` cleans rooms and `MeiernEvents`.
+- **Durak follows Peter**: `DurakRoom` shuffles, validates every card, take and pass, and runs the
+  bout clock (lead lowest, take, pass); a view holds only your own hand plus counts and the public
+  table (`DurakRoomTest`). `durak.js` mirrors the beating rule only to grey out cards and light up
+  targets. `DurakRooms.sweep` cleans rooms and `DurakEvents`.
 - Hide & Meow's track and endless boards share `generate`; endless indices start at
   `ENDLESS_BASE` so the two never hand out the same board.
 
@@ -125,7 +135,7 @@ what a change needs to know.
   what bounds a long run — a seat is freed only when its player disconnects, and a tab
   left open never does.
   Draft Battle's `DraftRooms.rooms` and `DraftEvents` follow the same rules in
-  `DraftRooms.sweep`, Schwarzer Peter's `PeterRooms.rooms` and `PeterEvents` in `PeterRooms.sweep`; each kind of room has its own `RoomStreams`, since codes of two
+  `DraftRooms.sweep`, Schwarzer Peter's `PeterRooms.rooms` and `PeterEvents` in `PeterRooms.sweep`, Meiern's `MeiernRooms.rooms` and `MeiernEvents` in `MeiernRooms.sweep`, Durak's `DurakRooms.rooms` and `DurakEvents` in `DurakRooms.sweep`; each kind of room has its own `RoomStreams`, since codes of two
   kinds may collide.
 - `GET /metrics` reports rooms, streams, stream_rooms and heap. Over a long run all
   of them must come back down when people stop playing; if `stream_rooms` exceeds

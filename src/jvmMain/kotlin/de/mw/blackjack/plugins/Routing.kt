@@ -15,6 +15,8 @@ import de.mw.blackjack.frontend.pages.quillPage
 import de.mw.blackjack.frontend.pages.sweetsPage
 import de.mw.blackjack.frontend.pages.offlinePage
 import de.mw.blackjack.frontend.pages.peterPage
+import de.mw.blackjack.frontend.pages.meiernPage
+import de.mw.blackjack.frontend.pages.durakPage
 import de.mw.blackjack.frontend.pages.tablePage
 import de.mw.blackjack.game.Action
 import de.mw.blackjack.game.Room
@@ -30,6 +32,12 @@ import de.mw.marbles.marblesGameCount
 import de.mw.peter.PeterEvents
 import de.mw.peter.PeterRooms
 import de.mw.peter.peterApi
+import de.mw.meiern.MeiernEvents
+import de.mw.meiern.MeiernRooms
+import de.mw.meiern.meiernApi
+import de.mw.durak.DurakEvents
+import de.mw.durak.DurakRooms
+import de.mw.durak.durakApi
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.http.content.*
@@ -119,6 +127,12 @@ fun Application.configureRouting() {
                     "peter_rooms ${PeterRooms.count()}\n" +
                     "peter_streams ${PeterEvents.streamCount()}\n" +
                     "peter_stream_rooms ${PeterEvents.codes().size}\n" +
+                    "meiern_rooms ${MeiernRooms.count()}\n" +
+                    "meiern_streams ${MeiernEvents.streamCount()}\n" +
+                    "meiern_stream_rooms ${MeiernEvents.codes().size}\n" +
+                    "durak_rooms ${DurakRooms.count()}\n" +
+                    "durak_streams ${DurakEvents.streamCount()}\n" +
+                    "durak_stream_rooms ${DurakEvents.codes().size}\n" +
                     "heap_mb $heapMb\n",
             )
         }
@@ -139,6 +153,8 @@ fun Application.configureRouting() {
                 "quill" -> call.respondText(quillPage(), ContentType.Text.Html)
                 "heist" -> call.respondText(heistPage(), ContentType.Text.Html)
                 "peter" -> call.respondText(peterPage(), ContentType.Text.Html)
+                "meiern" -> call.respondText(meiernPage(), ContentType.Text.Html)
+                "durak" -> call.respondText(durakPage(), ContentType.Text.Html)
                 "marbles" -> call.respondRedirect("/marbles")
                 else -> call.respondText(hubPage(), ContentType.Text.Html)
             }
@@ -171,9 +187,17 @@ fun Application.configureRouting() {
 
         get("/peter") { call.respondText(peterPage(), ContentType.Text.Html) }
 
+        get("/meiern") { call.respondText(meiernPage(), ContentType.Text.Html) }
+
+        get("/durak") { call.respondText(durakPage(), ContentType.Text.Html) }
+
         draftApi()
 
         peterApi()
+
+        meiernApi()
+
+        durakApi()
 
         get("/blackjack") {
             val player = call.player()

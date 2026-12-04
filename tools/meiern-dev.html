@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- Meiern dev page: the same markup as meiernPage.kt (keep the two in step; the install tags are left out),
+     served by tools/game-dev-server.mjs straight from the source tree:
+       GAME=meiern PORT=8141 node tools/game-dev-server.mjs
+     The API needs the real server. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#1E1712">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Meiern (dev)</title>
+    <link rel="icon" href="/static/img/games/meiern-192.png" type="image/png">
+    <link rel="stylesheet" href="/static/meiern/meiern.css">
+    <script src="/static/peter/qr.js" defer></script>
+    <script src="/static/meiern/meiern.js" defer></script>
+</head>
+<body>
+<div id="app"></div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>

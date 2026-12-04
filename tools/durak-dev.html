@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- Durak dev page: the same markup as durakPage.kt (keep the two in step; the install tags are left out),
+     served by tools/game-dev-server.mjs straight from the source tree:
+       GAME=durak PORT=8150 node tools/game-dev-server.mjs
+     The API needs the real server. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#0E2A1F">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Durak (dev)</title>
+    <link rel="icon" href="/static/img/games/durak-192.png" type="image/png">
+    <link rel="stylesheet" href="/static/durak/durak.css">
+    <script src="/static/peter/qr.js" defer></script>
+    <script src="/static/durak/durak.js" defer></script>
+</head>
+<body>
+<div id="app"></div>
+<script src="/static/sw-register.js" defer></script>
+</body>
+</html>
