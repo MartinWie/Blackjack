@@ -27,6 +27,7 @@ private val games = listOf(
     Game("/hooks", "Hookmaw", "Hook monsters, eat them, grow", "/static/img/games/hooks-192.png", "from-lime-400/25", offline = true, badge = "Offline", subdomain = "hooks"),
     Game("/quill", "Quillby", "Dodge, stand still, fire quills", "/static/img/games/quill-192.png", "from-orange-300/25", offline = true, badge = "Offline", subdomain = "quill"),
     Game("/heist", "Heist Hop", "Hop past traps to the gold, then build a vault for friends", "/static/img/games/heist-192.png", "from-yellow-300/25", offline = true, badge = "Offline", subdomain = "heist"),
+    Game("/neat", "Neatly", "Tidy cozy rooms, one box at a time", "/static/img/games/neat-192.png", "from-orange-200/25", offline = true, badge = "Offline", subdomain = "neat"),
     Game("/peter", "Schwarzer Peter", "Draw from friends, dodge the soot cat", "/static/img/games/peter-192.png", "from-slate-400/25", offline = false, badge = "Online", subdomain = "peter"),
     Game("/meiern", "Meiern", "Roll, peek, bluff, and doubt your friends", "/static/img/games/meiern-192.png", "from-amber-700/25", offline = false, badge = "Online", subdomain = "meiern"),
     Game("/durak", "Durak", "Attack, defend, and do not be the last with cards", "/static/img/games/durak-192.png", "from-emerald-500/25", offline = false, badge = "Online", subdomain = "durak"),

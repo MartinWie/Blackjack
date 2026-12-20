@@ -17,13 +17,14 @@ The same server hosts more games behind a launcher at `/`:
 | `/hooks` | Hookmaw, a 3D swamp creature that hooks monsters and eats them | offline |
 | `/quill` | Quillby, a 3D hedgehog clearing garden rooms: dodge on the move, shoot standing still | offline |
 | `/heist` | Heist Hop, a party platformer of mouse thieves: grab a trap, place it, race the bots to the gold; vaults shared as links | offline |
+| `/neat` | Neatly, a cozy tidy up puzzle: tap clutter into boxes, a small tray for what has no box yet | offline |
 | `/peter` | Schwarzer Peter, live Old Maid for 2 to 12 phones in a room, with bluffing | online |
 | `/meiern` | Meiern (Mäxchen), live dice bluffing for 2 to 12 phones in a room | online |
 | `/durak` | Durak, the Russian card game, live for 2 to 6 phones in a room | online |
 | `/marbles` | Marbles, realtime multiplayer odd/even (ported from `MarbleGame`) | online |
 
 `/` follows the subdomain: `blackjack.*` opens the lobby, `meow.*`, `sweets.*`, `picnic.*`,
-`draft.*`, `cells.*`, `hooks.*`, `quill.*`, `heist.*`, `peter.*`, `meiern.*` and `durak.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
+`draft.*`, `cells.*`, `hooks.*`, `quill.*`, `heist.*`, `neat.*`, `peter.*`, `meiern.*` and `durak.*` their game, `marbles.*` redirects to `/marbles`, anything else (`games.7mw.de`) gets the launcher.
 
 Each game installs to the home screen as its own app: a browser installs one app per origin,
 so every game has a subdomain and a manifest at `/manifest/{app}.webmanifest` (`Apps.kt`).
@@ -44,6 +45,7 @@ npm run check:cells        # Cell Survivor: seeded chapters, the difficulty curv
 npm run check:hooks        # Hookmaw: a seeded engine, the campaign a kiting bot plays, a cheap full crowd
 npm run check:quill        # Quillby: a seeded engine, the campaign a dodging bot plays, a cheap room of bullets
 npm run check:heist        # Heist Hop: clearable vaults, the controls, the scoring rule, links, bot matches that finish
+npm run check:neat         # Neatly: every room solvable from the start, the rules, a smooth curve a casual bot finds
 ```
 
 Phone: `http://<your-mac-ip>:8090` on the same wifi — `start.sh` prints the address.
@@ -386,6 +388,30 @@ a player would; they think in a worker (`heist-bot.js`). `docs/heist-spec.md` is
 contract; `npm run check:heist` plays bot matches to the end. Live rooms are not built yet.
 While working on it, `GAME=heist PORT=8130 node tools/game-dev-server.mjs`.
 
+## Neatly
+
+A cozy tidy up puzzle. A room's floor is covered in 20 to 45 items lying on top of each
+other; only an item with nothing on it can be taken, and covered ones are dimmed. Two or
+three open boxes sit below, each asking for one category (books, dishes, toys, clothes,
+plants, tools, stationery, bath, food, shoes) and taking 3 items, later 4. A tapped item
+flies into its open box, or into a tray of 5 slots when its box is not open yet; a full box
+closes, goes up to the shelf, and the next box slides in and takes its items out of the
+tray. One item more than the tray holds loses the level. No ads, no money, no timers.
+
+`neat-engine.js` holds the rules and builds each level from its number: it first plays a
+winning order on the real rules (now and then parking an item in the tray, never deeper than
+the level allows), then lays the items down in reverse, so the first taken lies on top. Every
+board is therefore solvable from the start without power-ups. 100 track levels in eight rooms
+(Bedroom to Attic), then endless rooms. Each track level picks one of 36 boards drawn from its
+seed: `node tools/neat-check.mjs --tune` has a casual bot (any item that fits, else any free
+item) play every candidate and keeps the board nearest a smooth curve, writing the choice into
+the engine's `PICK`. `npm run check:neat` proves every level with an independent solver and
+checks the curve. Power-ups (Undo, Extra slot, Hint) come only from the shared gift drop.
+
+The art (an item atlas, eight floors, the icon) is generated; `tools/neat-art.cjs` builds the
+WebP files from sources kept outside the repo. `docs/neat-spec.md` is the contract. While
+working on it, `GAME=neat PORT=8131 node tools/game-dev-server.mjs`.
+
 ## Schwarzer Peter
 
 The traditional German Old Maid, live only: 2 to 12 phones in one room, no bots. Pairs of
@@ -521,6 +547,7 @@ jvmMain/      the server
   resources/static/hooks/    Hookmaw: hooks-engine.js, hooks-models.js, hooks-render.js, hooks.js
   resources/static/quill/    Quillby: quill-engine.js, quill-models.js, quill-render.js, quill.js
   resources/static/heist/    Heist Hop: heist-engine.js, heist-bot.js (worker), heist.js
+  resources/static/neat/     Neatly: neat-engine.js (rules, levels, solver), neat.js, img/
   kotlin/de/mw/peter/        Schwarzer Peter rooms; resources/static/peter/ its page (peter.js, qr.js)
   kotlin/de/mw/meiern/       Meiern rooms; resources/static/meiern/ its page (meiern.js)
   kotlin/de/mw/durak/        Durak rooms; resources/static/durak/ its page (durak.js)

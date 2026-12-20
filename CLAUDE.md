@@ -7,7 +7,7 @@ The same server also hosts a launcher (`/`, `/games`), Marbles (`/marbles`, pack
 (`/draft`, `static/draft/`, rooms in `de.mw.draft`), Cell Survivor (`/cells`,
 `static/cells/`), Hookmaw (`/hooks`, `static/hooks/`, spec in `docs/hooks-spec.md`),
 Quillby (`/quill`, `static/quill/`, spec in `docs/quill-spec.md`), Heist Hop (`/heist`,
-`static/heist/`, spec in `docs/heist-spec.md`), Schwarzer Peter (`/peter`, `static/peter/`,
+`static/heist/`, spec in `docs/heist-spec.md`), Neatly (`/neat`, `static/neat/`, spec in `docs/neat-spec.md`), Schwarzer Peter (`/peter`, `static/peter/`,
 rooms in `de.mw.peter`, spec in `docs/peter-spec.md`), Meiern (`/meiern`, `static/meiern/`,
 rooms in `de.mw.meiern`, spec in `docs/meiern-spec.md`) and Durak (`/durak`, `static/durak/`,
 rooms in `de.mw.durak`, spec in `docs/durak-spec.md`).
@@ -74,7 +74,7 @@ what a change needs to know.
   base armies; none may clearly beat more than two thirds of them. Card strength lives in
   the engine's `POWER` table; after a rules change run `node tools/draft-cards.mjs --tune`
   and keep what it writes. The Dockerfile runs these checks, `check:cells`,
-  `check:hooks`, `check:quill` and `check:heist`, so a failing check stops the deploy.
+  `check:hooks`, `check:quill`, `check:heist` and `check:neat`, so a failing check stops the deploy.
 - **Cell Survivor's chapters are seeds** (`chapter(n)`), and its difficulty curve is
   set by `check:cells`'s bot: a change to weapons or wave health moves every chapter.
 - **Both canvas games are built for crowds.** No allocations in a frame's hot loops,
@@ -109,6 +109,13 @@ what a change needs to know.
   the link version byte with it. Layouts must stay clearable empty, and a placement must
   leave a path with `FAIR` margin, so a vault can never be sealed. Rooms are not built; when
   they are, model them on `de.mw.draft` (relay picks, placements and taps, sweep by code).
+- **Neatly is seeded and always solvable.** `neat-engine.js` builds a level from its number by
+  playing a winning order first and laying items down in reverse, so no board can trap a
+  player; no `Math.random`, sin, cos, pow, sqrt (`check:neat` scans). Each track level's board
+  is chosen by the casual bot (`PICK`): after changing the generator or the rules, run
+  `node tools/neat-check.mjs --tune`, keep what it writes and update the check's `GOLDEN`; every level moves with it.
+  `neat.js` never decides where an item goes: the engine answers a tap at once and the page
+  only plays it back (Undo is a replay of the saved actions, save `neat.v1`).
 - **Schwarzer Peter is hidden information, so the server decides everything**: it deals,
   validates every draw and sends each phone only its own hand plus counts (`PeterRoom.snapshot`;
   `PeterRoomTest` holds that). `peter.js` never decides a pair or a loser. The UI must play
@@ -160,6 +167,7 @@ npm run check:cells  # Cell Survivor: seeded chapters and the difficulty curve
 npm run check:hooks  # Hookmaw: seeded engine, the campaign bot, a full crowd stays fast
 npm run check:quill  # Quillby: seeded engine, the dodging campaign bot, a room of bullets stays fast
 npm run check:heist  # Heist Hop: clearable vaults, controls, scoring, links, bot matches finish
+npm run check:neat   # Neatly: every level solvable from the start, rules, the bot-calibrated curve
 npm run check:offline # the service worker's shell: every file exists, every game file is in it
 bash start.sh        # Tailwind, engine bundle, jar, run
 ```

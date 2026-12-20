@@ -11,6 +11,7 @@ import de.mw.blackjack.frontend.pages.lobbyPage
 import de.mw.blackjack.frontend.pages.meowPage
 import de.mw.blackjack.frontend.pages.picnicPage
 import de.mw.blackjack.frontend.pages.heistPage
+import de.mw.blackjack.frontend.pages.neatPage
 import de.mw.blackjack.frontend.pages.quillPage
 import de.mw.blackjack.frontend.pages.sweetsPage
 import de.mw.blackjack.frontend.pages.offlinePage
@@ -152,6 +153,7 @@ fun Application.configureRouting() {
                 "hooks" -> call.respondText(hooksPage(), ContentType.Text.Html)
                 "quill" -> call.respondText(quillPage(), ContentType.Text.Html)
                 "heist" -> call.respondText(heistPage(), ContentType.Text.Html)
+                "neat" -> call.respondText(neatPage(), ContentType.Text.Html)
                 "peter" -> call.respondText(peterPage(), ContentType.Text.Html)
                 "meiern" -> call.respondText(meiernPage(), ContentType.Text.Html)
                 "durak" -> call.respondText(durakPage(), ContentType.Text.Html)
@@ -184,6 +186,8 @@ fun Application.configureRouting() {
         get("/quill") { call.respondText(quillPage(), ContentType.Text.Html) }
 
         get("/heist") { call.respondText(heistPage(), ContentType.Text.Html) }
+
+        get("/neat") { call.respondText(neatPage(), ContentType.Text.Html) }
 
         get("/peter") { call.respondText(peterPage(), ContentType.Text.Html) }
 

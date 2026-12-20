@@ -14,6 +14,7 @@
     "check:hooks": "node tools/hooks-check.mjs",
     "check:quill": "node tools/quill-check.mjs",
     "check:heist": "node tools/heist-check.mjs",
+    "check:neat": "node tools/neat-check.mjs",
     "check:offline": "node tools/offline-check.mjs"
   }
 }

@@ -1,6 +1,6 @@
 /**
  * Offline shell. The launcher, solo blackjack and the client games (Hide & Meow, Sweet
- * Swap, Ant Picnic, solo Draft Battle, Cell Survivor, Hookmaw, Quillby, Heist Hop) run with no network; shared
+ * Swap, Ant Picnic, solo Draft Battle, Cell Survivor, Hookmaw, Quillby, Heist Hop, Neatly) run with no network; shared
  * tables, Draft Battle, Schwarzer Peter, Meiern and Durak rooms and marbles need the server, but everything the browser needs to *be*
  * the app — stylesheet, scripts, anime.js, three.js — is cached here, so a cold
  * start on a bad connection is instant and a dropped one lands on /offline instead
@@ -19,6 +19,7 @@ const SHELL = [
     '/hooks',
     '/quill',
     '/heist',
+    '/neat',
     '/peter',
     '/meiern',
     '/durak',
@@ -189,6 +190,18 @@ const SHELL = [
     '/static/heist/img/thief-red.webp',
     '/static/heist/img/tile.webp',
     '/static/heist/img/turret.webp',
+    '/static/neat/neat-engine.js',
+    '/static/neat/neat.js',
+    '/static/neat/neat.css',
+    '/static/neat/img/items.webp',
+    '/static/neat/img/room-bedroom.webp',
+    '/static/neat/img/room-kitchen.webp',
+    '/static/neat/img/room-study.webp',
+    '/static/neat/img/room-bathroom.webp',
+    '/static/neat/img/room-kids.webp',
+    '/static/neat/img/room-garage.webp',
+    '/static/neat/img/room-shed.webp',
+    '/static/neat/img/room-attic.webp',
     '/static/peter/qr.js',
     '/static/peter/peter.js',
     '/static/peter/peter.css',
@@ -262,6 +275,7 @@ const SHELL = [
     '/static/img/games/hooks-192.png',
     '/static/img/games/quill-192.png',
     '/static/img/games/heist-192.png',
+    '/static/img/games/neat-192.png',
     '/static/img/games/peter-192.png',
     '/static/img/games/meiern-192.png',
     '/static/img/games/durak-192.png',
@@ -277,6 +291,7 @@ const SHELL = [
     '/static/img/games/hooks-180.png',
     '/static/img/games/quill-180.png',
     '/static/img/games/heist-180.png',
+    '/static/img/games/neat-180.png',
     '/static/img/games/peter-180.png',
     '/static/img/games/meiern-180.png',
     '/static/img/games/durak-180.png',
@@ -290,6 +305,7 @@ const SHELL = [
     '/manifest/hooks.webmanifest',
     '/manifest/quill.webmanifest',
     '/manifest/heist.webmanifest',
+    '/manifest/neat.webmanifest',
     '/manifest/peter.webmanifest',
     '/manifest/meiern.webmanifest',
     '/manifest/durak.webmanifest',
