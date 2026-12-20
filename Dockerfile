@@ -10,26 +10,8 @@ COPY src ./src
 RUN npx tailwindcss --minify -i ./src/jvmMain/resources/static/input.css \
                     -o ./src/jvmMain/resources/static/output.css
 
-# Stage 1b — the game checks. Draft Battle's battles, troop ring and card balance (no card
-# the obvious pick of its rarity), Cell Survivor's difficulty curve and the campaigns of
-# Hookmaw and Quillby, Heist Hop's bot matches and Neatly's solvable, calibrated rooms must pass, or the image does not build and nothing ships. The jar stage below copies the
-# marker, so this stage always runs.
-FROM node:20-alpine AS checks
-WORKDIR /app
-COPY tools ./tools
-COPY src/jvmMain/resources/static/draft ./src/jvmMain/resources/static/draft
-COPY src/jvmMain/resources/static/cells ./src/jvmMain/resources/static/cells
-COPY src/jvmMain/resources/static/hooks ./src/jvmMain/resources/static/hooks
-COPY src/jvmMain/resources/static/quill ./src/jvmMain/resources/static/quill
-COPY src/jvmMain/resources/static/heist ./src/jvmMain/resources/static/heist
-COPY src/jvmMain/resources/static/neat ./src/jvmMain/resources/static/neat
-COPY src/jvmMain/kotlin/de/mw/draft/DraftRoom.kt ./src/jvmMain/kotlin/de/mw/draft/DraftRoom.kt
-# Speed limits depend on the machine; here they are reported, not enforced.
-ENV NO_TIMING=1
-RUN node tools/draft-check.mjs && node tools/draft-cards.mjs && node tools/cells-check.mjs && node tools/hooks-check.mjs && node tools/quill-check.mjs && node tools/heist-check.mjs && node tools/neat-check.mjs && touch /app/checked
-
-# Offline play: every file the service worker precaches exists. A stage of its own, so a
-# static change elsewhere does not rerun the battle checks above.
+# Offline play: every file the service worker precaches exists. The slow game checks run
+# locally in tools/release.sh before a push, not here.
 FROM node:20-alpine AS offline
 WORKDIR /app
 COPY tools/offline-check.mjs ./tools/offline-check.mjs
@@ -48,7 +30,6 @@ COPY gradle ./gradle
 COPY gradlew gradle.properties settings.gradle.kts build.gradle.kts ./
 COPY src ./src
 COPY --from=css /app/src/jvmMain/resources/static/output.css ./src/jvmMain/resources/static/output.css
-COPY --from=checks /app/checked /tmp/checked
 COPY --from=offline /app/offline-checked /tmp/offline-checked
 # shadowJar rather than `build`: it pulls in the JS bundle through
 # jvmProcessResources and skips the test tasks entirely.
