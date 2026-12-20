@@ -14,7 +14,7 @@ const TUNE = process.argv.includes('--tune');
 const NO_TIMING = !!process.env.NO_TIMING;
 // Fingerprint of all 100 track boards. A generator, rules or PICK change moves it: if the move is
 // meant, run --tune (it writes PICK) and paste the new value here, knowing every saved board resets.
-const GOLDEN = 'cb95366ae10c';
+const GOLDEN = '53546fee5252';
 const RUNS = 48;
 const VARIANTS = 36;
 
