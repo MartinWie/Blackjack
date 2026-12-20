@@ -1,8 +1,9 @@
 /**
  * Neatly: the room, the boxes, the tray. Rules and levels are in `neat-engine.js`; this
- * file only draws them and plays the motion. The engine answers a tap at once; the screen
- * catches up. Flights into an open box or the tray run side by side; a box closing, the
- * next one sliding in and the tray emptying into it hold further taps in a short queue.
+ * file only draws them and plays the motion. The engine answers a tap at once and its flight
+ * starts at once; a box closing, the next one sliding in and the tray emptying into it play on
+ * a track per slot that never holds a tap back (and hurries when it falls behind). A free item can also be dragged to its box
+ * or the tray; anywhere else it springs back.
  *
  * Progress is one localStorage key: the track level, the endless count, stars per level,
  * the power-up pouch, sound, and the board in progress as its list of actions (the
@@ -121,13 +122,13 @@
     // --- state ------------------------------------------------------------------------
 
     let L = null, st = null, actions = [], gen = 0, ended = false;
-    // Screen side: the floor item per id, the box element per queue index, the tray as shown.
-    let itemEls = [], boxEls = new Map(), trayView = [];
-    // The engine takes every tap at once. On screen, a box closing and the next one
-    // opening hold back the playback of later taps: `after` resolves once they are done.
-    let after = Promise.resolve(), lock = 0;
-    // Each slot's latest landing; a closing box waits for every item flying into it.
-    let landing = [];
+    // Screen side: the floor item per id, items top layer first, the tray as shown.
+    let itemEls = [], byZ = [], trayView = [];
+    // Every box element by queue index, from the tap that opens it: `seats` counts the items
+    // promised to it, `inbound` the flights still on their way, `shown` resolves once it stands.
+    let crates = new Map();
+    // Box changes play in order on a track per slot; `trackAt[k]` is when slot k should be idle.
+    let tracks = [], trackAt = [];
     let credited = false;
 
     const sleep = (t) => new Promise((r) => setTimeout(r, t));
@@ -151,12 +152,14 @@
 
     // --- layout -----------------------------------------------------------------------
 
-    /** The floor fills the stage; the engine's 1000 x 1250 unit layer is scaled into its middle. */
-    // The pile is fitted by its bounding box. On a floor wider than tall it is laid out
-    // transposed (x and y swapped): a mirror, so every distance and every overlap stays the same.
-    let view = {x: 0, y: 0, k: 1, t: false};
+    /**
+     * The floor fills the stage; the engine's square W x H layer is fitted by the pile's bounding
+     * box and drawn as is (shapes decide what covers what, so the picture is never mirrored).
+     */
+    let view = {x: 0, y: 0, k: 1};
     const MARGIN = 20, MAX_K = 0.62;
-    const at = (it) => (view.t ? {x: it.y, y: it.x} : {x: it.x, y: it.y});
+    els.items.style.width = `${E.W}px`;
+    els.items.style.height = `${E.H}px`;
     function fit() {
         const w = els.floor.clientWidth, h = els.floor.clientHeight;
         if (!w || !h || !L) return;
@@ -166,28 +169,21 @@
             x0 = Math.min(x0, it.x - r); x1 = Math.max(x1, it.x + r); y0 = Math.min(y0, it.y - r); y1 = Math.max(y1, it.y + r);
         }
         x0 -= MARGIN; y0 -= MARGIN; x1 += MARGIN; y1 += MARGIN;
-        const bw = x1 - x0, bh = y1 - y0;
-        const kN = Math.min(w / bw, h / bh), kT = Math.min(w / bh, h / bw);
-        const t = kT > kN * 1.04;
-        const k = Math.min(MAX_K, t ? kT : kN);
-        const [lx, ly, lw, lh] = t ? [y0, x0, bh, bw] : [x0, y0, bw, bh];
-        const flipped = t !== view.t;
-        view = {x: (w - lw * k) / 2 - lx * k, y: (h - lh * k) / 2 - ly * k, k, t};
+        const k = Math.min(MAX_K, w / (x1 - x0), h / (y1 - y0));
+        view = {x: (w - (x1 - x0) * k) / 2 - x0 * k, y: (h - (y1 - y0) * k) / 2 - y0 * k, k};
         els.items.style.transform = `translate(${view.x}px, ${view.y}px) scale(${k})`;
-        if (flipped) placeItems();
         els.floor.querySelectorAll('.finger').forEach(placeFinger);
         layoutTray(false);
     }
-    function placeItems() {
-        for (const it of L.items) {
-            const el = itemEls[it.id], p = at(it);
-            if (el) el.style.transform = `translate(${p.x - it.s / 2}px,${p.y - it.s / 2}px) rotate(${it.rot}deg)`;
-        }
-    }
     function placeFinger(f) {
-        const p = at(L.items[Number(f.dataset.id)]);
-        f.style.left = `${view.x + p.x * view.k}px`;
-        f.style.top = `${view.y + p.y * view.k}px`;
+        const it = L.items[Number(f.dataset.id)];
+        f.style.left = `${view.x + it.x * view.k}px`;
+        f.style.top = `${view.y + it.y * view.k}px`;
+    }
+    /** An item's square on screen, upright (its rotation is `it.rot`). */
+    function squareOf(it) {
+        const r = els.floor.getBoundingClientRect(), size = it.s * view.k;
+        return new DOMRect(r.left + view.x + it.x * view.k - size / 2, r.top + view.y + it.y * view.k - size / 2, size, size);
     }
 
     // --- building a board --------------------------------------------------------------
@@ -195,10 +191,10 @@
     /** Drops every playback in flight; queued ones see the new `gen` and stop. */
     function resetPlayback() {
         gen++;
-        after = Promise.resolve();
-        lock = 0;
-        landing = [];
+        tracks = [];
+        trackAt = [];
         ended = false;
+        dropPresses();
         els.fly.innerHTML = '';
         hideEnd();
         clearHint();
@@ -234,12 +230,12 @@
         els.items.innerHTML = '';
         itemEls = [];
         const order = L.items.slice().sort((a, b) => a.z - b.z);
+        byZ = order.slice().reverse();
         for (const it of order) {
             const el = document.createElement('div');
             el.className = 'it';
             el.dataset.id = it.id;
-            const p = at(it);
-            el.style.cssText = `width:${it.s}px;height:${it.s}px;transform:translate(${p.x - it.s / 2}px,${p.y - it.s / 2}px) rotate(${it.rot}deg);z-index:${it.z}`;
+            el.style.cssText = `width:${it.s}px;height:${it.s}px;transform:translate(${it.x - it.s / 2}px,${it.y - it.s / 2}px) rotate(${it.rot}deg);z-index:${it.z}`;
             el.appendChild(sprite(it.cat, it.sp));
             itemEls[it.id] = el;
             if (st.gone[it.id]) el.classList.add('gone');
@@ -291,11 +287,11 @@
         });
         paintShelf(true);
     }
-    /** Open marks follow the boxes on screen; done marks are set as a box lands (`toShelf`), or here when redrawn. */
+    /** Open marks follow the boxes standing on screen; done marks are set as a box lands (`toShelf`), or here when redrawn. */
     function paintShelf(redraw) {
-        const onScreen = new Set(boxEls.keys());
         [...els.shelf.children].forEach((m, q) => {
-            m.classList.toggle('open', redraw ? st.slots.some((s) => s && s.box === q) : onScreen.has(q));
+            const b = crates.get(q);
+            m.classList.toggle('open', redraw ? st.slots.some((s) => s && s.box === q) : !!(b && b.up));
             if (redraw) m.classList.toggle('done', !!st.opened[q] && !st.slots.some((s) => s && s.box === q));
         });
     }
@@ -308,7 +304,13 @@
         b.style.setProperty('--c', COLOURS[key]);
         b.style.setProperty('--cap', L.cap);
         b.innerHTML = `<div class="flap b"></div><div class="flap l"></div><div class="flap r"></div><div class="back"></div><div class="inside"></div><div class="front"><span class="badge">${badgeHTML(cat)}</span><b>${NAMES[key]}</b><span class="pips">${'<i></i>'.repeat(L.cap)}</span></div><div class="lid"><span></span></div>`;
-        b.count = 0;
+        // seats: items promised to it; inbound: flights on their way; up: standing in its slot.
+        b.seats = 0;
+        b.inbound = [];
+        b.landsAt = 0;
+        b.readyAt = 0;
+        b.up = false;
+        b.shown = new Promise((r) => { b.show = () => { b.up = true; r(); }; });
         return b;
     }
 
@@ -319,7 +321,7 @@
     /** An item's size in the box: as tall as the opening allows, never wider than its share. */
     const insideSize = (r) => Math.min(r.height, r.width / L.cap) * 0.94;
 
-    /** Item id lands as the n-th in box b. `b.count` counts landed and incoming items. */
+    /** Item id lands as the n-th in box b. */
     function putInBox(b, id, animate, n) {
         const it = L.items[id];
         const spot = insideSpot(Math.min(n, L.cap - 1));
@@ -337,7 +339,7 @@
 
     function renderBoxes() {
         els.boxes.innerHTML = '';
-        boxEls = new Map();
+        crates = new Map();
         els.boxes.style.setProperty('--k', L.open);
         st.slots.forEach((slot, k) => {
             const cell = document.createElement('div');
@@ -346,8 +348,9 @@
             if (slot) {
                 const b = boxEl(slot);
                 slot.ids.forEach((id, n) => putInBox(b, id, false, n));
-                b.count = slot.ids.length;
-                boxEls.set(slot.box, b);
+                b.seats = slot.ids.length;
+                b.show();
+                crates.set(slot.box, b);
                 cell.appendChild(b);
             }
             els.boxes.appendChild(cell);
@@ -356,6 +359,7 @@
 
     function renderTray() {
         els.tray.innerHTML = '<div class="wells"></div><div class="tray-items"></div>';
+        els.tray.classList.remove('shake', 'hot');
         const wells = els.tray.querySelector('.wells');
         for (let k = 0; k < st.cap; k++) wells.insertAdjacentHTML('beforeend', `<span class="well${k >= E.TRAY ? ' extra' : ''}"></span>`);
         trayView = [];
@@ -381,20 +385,21 @@
         const t = els.tray.getBoundingClientRect();
         return new DOMRect(t.left + (t.width - w.width) / 2, t.top - w.height * 0.62, w.width, w.height);
     }
-    function layoutTray(animate) {
+    /** Tray items to their wells; one already promised to a box stays where it is until it flies. */
+    function layoutTray(animate, still = null) {
         if (!els.tray.querySelector('.wells') || !trayView.length) return;
         const base = els.tray.querySelector('.tray-items').getBoundingClientRect();
-        trayView.forEach((t, k) => {
+        trayView.filter((t) => !t.leaving).forEach((t, k) => {
             if (!t.el) return;
             const r = wellRect(k);
-            t.el.style.transition = animate && !REDUCED ? '' : 'none';
+            t.el.style.transition = animate && !REDUCED && t !== still ? '' : 'none';
             t.el.style.width = `${r.width}px`;
             t.el.style.height = `${r.height}px`;
             t.el.style.transform = `translate(${r.left - base.left}px, ${r.top - base.top}px)`;
         });
     }
     function paintTray() {
-        const used = trayView.length, cap = st.cap;
+        const used = st.tray.length, cap = st.cap;
         els.tray.classList.toggle('tight', !st.over && used === cap - 1 && cap > 1);
         els.tray.classList.toggle('full', !st.over && used >= cap);
     }
@@ -414,8 +419,12 @@
 
     // --- flights ----------------------------------------------------------------------
 
-    /** Flies a sprite on an arc from one screen rect to another, turning upright; resolves on landing. */
-    function fly(cat, sp, from, to, {rot = 0, dur = 430, lift = 0.32} = {}) {
+    /**
+     * Flies a sprite on an arc from one screen rect to another, turning upright. Resolves on
+     * landing; given `until`, the sprite waits where it arrived until that resolves too.
+     */
+    function fly(cat, sp, from, to, {rot = 0, dur = 430, lift = 0.32, until = null} = {}) {
+        if (REDUCED) return Promise.resolve(until);
         const el = document.createElement('div');
         el.className = 'flyer';
         el.appendChild(sprite(cat, sp));
@@ -434,16 +443,14 @@
             const sc = 1 + (k1 - 1) * t + Math.sin(Math.PI * t) * 0.18;
             frames.push({transform: `translate(${x - x0}px, ${y - y0}px) rotate(${rot * u}deg) scale(${sc})`});
         }
-        if (REDUCED) { el.remove(); return Promise.resolve(); }
         const anim = el.animate(frames, {duration: dur, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards'});
-        return anim.finished.then(() => el.remove(), () => el.remove());
+        return anim.finished.catch(() => {}).then(() => until).then(() => el.remove());
     }
 
-    /** A floor item's rect on screen, upright, without its baked shadow margin. */
-    const itemRect = (id) => itemEls[id].getBoundingClientRect();
-
+    /** Where the n-th item lands in box b, from layout boxes: right even while the box slides in. */
     function landRect(b, n) {
-        const r = b.querySelector('.inside').getBoundingClientRect();
+        const cell = b.parentElement.getBoundingClientRect(), inside = b.querySelector('.inside');
+        const r = new DOMRect(cell.left + b.offsetLeft + inside.offsetLeft, cell.top + b.offsetTop + inside.offsetTop, inside.offsetWidth, inside.offsetHeight);
         const spot = insideSpot(Math.min(n, L.cap - 1));
         const size = insideSize(r);
         return new DOMRect(r.left + (r.width * spot.x) / 100 - size / 2, r.bottom - size, size, size);
@@ -451,11 +458,16 @@
 
     // --- playing a tap ------------------------------------------------------------------
 
-    function act(id) {
-        if (ended || !st || st.over || moving) return;
+    const LID_MS = 230, SLIDE_MS = 320, FLIGHT_MS = 430;
+    // The last few flight starts, for the tap test.
+    const trace = [];
+
+    /** The engine takes the item and its flight starts now, from `from` ({rect, rot}) or the floor. False when it cannot go. */
+    function act(id, from = null) {
+        if (ended || !st || st.over || moving) return false;
         Sound.unlock();
         const ev = E.tap(st, id);
-        if (!ev) { nudge(id); return; }
+        if (!ev) { nudge(id); return false; }
         actions.push({t: 'tap', id});
         persist();
         // Credit at once: a restart or a level picked while the win still plays must not lose it.
@@ -463,87 +475,134 @@
         clearHint();
         coachStep();
         renderPowers();
-        const g = gen;
-        const closes = ev.some((e) => e.t === 'close');
-        // Straight into a box already on screen: no need to wait for anything.
-        if (!closes && ev[0].t === 'box' && boxEls.has(ev[0].box)) { play(ev, g); return; }
-        // Anything else waits for box changes before it (a box still to slide in, a tray about
-        // to empty); a tap that closes a box holds back what comes after it.
-        if (lock) itemEls[id].classList.add('picked');
-        // A playback that throws must not stall the ones queued behind it.
-        const run = after.then(() => (g === gen ? play(ev, g) : null)).catch((err) => console.error(err));
-        if (closes) {
-            lock++;
-            after = run.then(() => { if (g === gen) lock--; });
-        }
+        play(ev, from, gen);
+        return true;
     }
 
-    async function play(ev, g) {
+    function play(ev, from, g) {
         const first = ev[0], id = first.id, it = L.items[id];
         const el = itemEls[id];
-        const from = itemRect(id);
+        const start = from ? from.rect : squareOf(it), rot = from ? from.rot : it.rot;
         el.classList.add('gone');
-        el.classList.remove('picked');
+        el.classList.remove('pressed', 'lifted');
         updateCovered();
         Sound.pop();
-        if (first.t === 'box') {
-            const b = boxEls.get(first.box);
-            const n = b.count++;
-            const done = fly(it.cat, it.sp, from, landRect(b, n), {rot: it.rot}).then(() => {
-                if (g !== gen) return;
-                putInBox(b, id, true, n);
-                Sound.land();
-            });
-            landing[first.slot] = Promise.all([landing[first.slot], done]);
-            const rest = ev.slice(1);
-            if (rest.length) {
-                await landing[first.slot];
-                if (g === gen) await structure(rest, g);
-            }
-        } else {
-            const entry = {id, el: null};
-            let landed;
-            entry.landed = new Promise((r) => { landed = r; });
-            trayView.push(entry);
-            paintTray();
-            await fly(it.cat, it.sp, from, wellRect(first.at), {rot: it.rot, dur: 380, lift: 0.2});
+        trace.push({id, t: performance.now()});
+        if (trace.length > 64) trace.shift();
+        if (first.t === 'box') toBox(crates.get(first.box), id, start, rot, g);
+        else toTray(id, start, rot, g);
+        if (ev.length > 1) schedule(ev.slice(1), g);
+    }
+
+    /** Into a box: one already standing, or one still to slide in (then the flight takes as long as that). */
+    function toBox(b, id, from, rot, g) {
+        const it = L.items[id], n = b.seats++, now = performance.now();
+        const dur = b.up ? FLIGHT_MS : Math.min(1100, Math.max(FLIGHT_MS, b.readyAt - now + 60));
+        const landed = fly(it.cat, it.sp, from, landRect(b, n), {rot, dur, until: b.shown}).then(() => {
+            if (g !== gen) return;
+            putInBox(b, id, true, n);
+            Sound.land();
+        });
+        b.inbound.push(landed);
+        b.landsAt = Math.max(b.landsAt, now + dur);
+    }
+
+    /** Into the tray: after every item shown there, sliding left as others leave. */
+    function toTray(id, from, rot, g) {
+        const it = L.items[id];
+        const entry = {id, el: null};
+        let landed;
+        entry.landed = new Promise((r) => { landed = r; });
+        trayView.push(entry);
+        paintTray();
+        fly(it.cat, it.sp, from, wellRect(trayView.filter((t) => !t.leaving).length - 1), {rot, dur: 380, lift: 0.2}).then(() => {
             if (g !== gen) return;
             entry.el = trayItem(id);
             landed();
-            layoutTray(false);
+            layoutTray(true, entry);
             Sound.tray();
             if (!REDUCED) entry.el.firstChild.animate([{transform: 'scale(1.2, .8)'}, {transform: 'scale(.94, 1.06)'}, {transform: 'none'}], {duration: 240, easing: 'ease-out'});
             // Extra slot may have taken the item in while it flew.
-            if (st.over === 'lost') lose();
+            if (st.over === 'lost' && !ended) lose();
+        });
+    }
+
+    /**
+     * A tap's box changes: closes, the boxes that slide in (their elements exist from now on, so
+     * later taps can fly to them), the tray emptying into them, the win. Seats are counted now,
+     * in the engine's order; the motion plays on its slot's track, never holding a tap back. A
+     * slot that has fallen behind plays its changes quicker.
+     */
+    function schedule(ev, g) {
+        const now = performance.now();
+        let prev = null;
+        for (let i = 0; i < ev.length; i++) {
+            const e = ev[i];
+            let step;
+            if (e.t === 'close' || e.t === 'open') {
+                const k = e.slot;
+                let at = Math.max(trackAt[k] || 0, now);
+                const fast = at > now + 150;
+                if (e.t === 'close') {
+                    const b = crates.get(e.box);
+                    at = Math.max(at, b.landsAt) + ms(fast ? LID_MS / 2 : LID_MS);
+                    step = {t: 'close', k, b, q: e.box, fast};
+                } else {
+                    const b = boxEl({box: e.box, cat: L.queue[e.box]});
+                    b.classList.add('waiting');
+                    els.boxes.children[k].appendChild(b);
+                    crates.set(e.box, b);
+                    at += ms(fast ? SLIDE_MS / 2 : SLIDE_MS);
+                    b.readyAt = at;
+                    const flushes = [];
+                    while (ev[i + 1] && ev[i + 1].t === 'flush') {
+                        const f = {id: ev[++i].id, n: b.seats++};
+                        // Out of the tray already for the engine: later items land past it.
+                        const t = trayView.find((x) => x.id === f.id);
+                        if (t) t.leaving = true;
+                        flushes.push(f);
+                    }
+                    if (flushes.length) b.landsAt = at + ms(380 + 60 * flushes.length);
+                    step = {t: 'open', k, b, flushes, fast};
+                }
+                trackAt[k] = at;
+            } else if (e.t === 'won') {
+                // The last tap: once every track has played out and every item has landed.
+                Promise.all(tracks).then(() => runStep({t: 'won'}, g)).catch((err) => console.error(err));
+                continue;
+            } else continue;
+            // A step waits for its slot's track and for the step before it in this tap.
+            const after = prev;
+            const run = (tracks[step.k] || Promise.resolve()).then(() => after).then(() => runStep(step, g)).catch((err) => console.error(err));
+            tracks[step.k] = run;
+            prev = run;
         }
     }
 
-    /** A box closing, its successor sliding in, the tray emptying into it; repeated while boxes fill. */
-    async function structure(ev, g) {
-        for (let i = 0; i < ev.length; i++) {
-            const e = ev[i];
+    async function runStep(s, g) {
+        if (g !== gen) return;
+        if (s.t === 'close') {
+            await Promise.all(s.b.inbound);
+            if (g === gen) await closeBox(s.b, s.q, g, s.fast);
+        } else if (s.t === 'open') {
+            await openBox(s.b, s.fast);
             if (g !== gen) return;
-            if (e.t === 'close') await closeBox(e.box, g);
-            else if (e.t === 'open') {
-                const flushes = [];
-                while (ev[i + 1] && ev[i + 1].t === 'flush') flushes.push(ev[++i]);
-                await openBox(e.slot, e.box);
-                if (flushes.length) await Promise.all(flushes.map((f, k) => fromTray(f, k * 60, g)));
-                compactTray();
-            } else if (e.t === 'won') await win(g);
+            s.flushes.forEach((f, k) => s.b.inbound.push(fromTray(f, s.b, k * 60, g)));
+        } else {
+            await Promise.all([...crates.values()].flatMap((b) => b.inbound));
+            if (g === gen) await win(g);
         }
-        paintShelf();
+        if (g === gen) paintShelf();
     }
 
     /** The lid snaps shut, then the box leaves for the shelf; resolves when the lid is down. */
-    async function closeBox(q, g) {
-        const b = boxEls.get(q);
-        if (!b) return;
+    async function closeBox(b, q, g, fast) {
         Sound.chime();
         b.classList.add('closed');
-        await sleep(ms(230));
+        b.up = false;
+        await sleep(ms(fast ? LID_MS / 2 : LID_MS));
         if (g !== gen) return;
-        boxEls.delete(q);
+        if (crates.get(q) === b) crates.delete(q);
         toShelf(b, q);
     }
 
@@ -566,35 +625,35 @@
         if (!REDUCED) mini.animate([{transform: 'translateY(-6px) scale(1.25)'}, {transform: 'translateY(2px) scale(.92, 1.08)'}, {transform: 'none'}], {duration: 340, easing: 'cubic-bezier(.3,1.6,.5,1)'});
     }
 
-    async function openBox(k, q) {
-        const slot = st.slots[k] && st.slots[k].box === q ? st.slots[k] : {box: q, cat: L.queue[q], ids: []};
-        const b = boxEl({box: q, cat: slot.cat});
-        boxEls.set(q, b);
-        const cell = els.boxes.children[k];
-        cell.querySelectorAll('.crate').forEach((old) => old.remove());
-        cell.appendChild(b);
+    /** A waiting box slides into its slot; items already flying to it land once it stands. */
+    async function openBox(b, fast) {
+        try {
+            b.classList.remove('waiting');
+            Sound.slide();
+            if (!REDUCED) await b.animate([{transform: 'translateX(120%) rotate(8deg)', opacity: 0}, {transform: 'translateX(-6%) rotate(-2deg)', opacity: 1, offset: 0.7}, {transform: 'none', opacity: 1}],
+                {duration: fast ? SLIDE_MS / 2 : SLIDE_MS, easing: 'cubic-bezier(.3,.8,.4,1)'}).finished.catch(() => {});
+        } finally {
+            // Whatever happens, items waiting for this box land.
+            b.show();
+        }
         paintShelf();
-        Sound.slide();
-        if (!REDUCED) await b.animate([{transform: 'translateX(120%) rotate(8deg)', opacity: 0}, {transform: 'translateX(-6%) rotate(-2deg)', opacity: 1, offset: 0.7}, {transform: 'none', opacity: 1}],
-            {duration: 320, easing: 'cubic-bezier(.3,.8,.4,1)'}).finished.catch(() => {});
     }
 
-    async function fromTray(f, delay, g) {
+    /** A tray item flies into the box that opened for it, once it has landed in the tray itself. */
+    async function fromTray(f, b, delay, g) {
         const k = trayView.findIndex((t) => t.id === f.id);
         if (k < 0) return;
         const [entry] = trayView.splice(k, 1);
         await entry.landed;
         await sleep(ms(delay));
-        if (g !== gen) return;
-        const b = boxEls.get(f.box);
-        if (!b || !entry.el) return;
+        if (g !== gen || !entry.el) return;
         const it = L.items[f.id];
         const from = entry.el.getBoundingClientRect();
         entry.el.remove();
-        const n = b.count++;
-        await fly(it.cat, it.sp, from, landRect(b, n), {dur: 380, lift: 0.25});
+        compactTray();
+        await fly(it.cat, it.sp, from, landRect(b, f.n), {dur: 380, lift: 0.25});
         if (g !== gen) return;
-        putInBox(b, f.id, true, n);
+        putInBox(b, f.id, true, f.n);
         Sound.land();
     }
 
@@ -617,29 +676,139 @@
         el.firstChild.animate([{transform: 'none'}, {transform: 'translateY(-10px) scale(1.06)'}, {transform: 'none'}], {duration: 360, easing: 'ease-out'});
     }
 
-    // --- input ------------------------------------------------------------------------
+    // --- input: a tap takes an item, a drag carries it ---------------------------------
 
-    /** The item under a point on the floor: the top one there, or a free one close by. */
+    const RING = [[1, 0], [0.71, 0.71], [0, 1], [-0.71, 0.71], [-1, 0], [-0.71, -0.71], [0, -1], [0.71, -0.71]];
+    const DRAG_PX = 9, RAISE_PX = 26, REACH_PX = 14;
+    // Fingers on the floor by pointer id: {id, x0, y0, ghost, ...}; one item per finger.
+    const presses = new Map();
+    const held = (id) => { for (const p of presses.values()) if (p.id === id) return true; return false; };
+
+    /** The item under a point: the top one whose shape is there; in a gap, a free one within a fingertip. */
     function itemAt(cx, cy) {
         const r = els.floor.getBoundingClientRect();
-        const lx = (cx - r.left - view.x) / view.k, ly = (cy - r.top - view.y) / view.k;
-        const [x, y] = view.t ? [ly, lx] : [lx, ly];
-        let top = null, freeNear = null;
-        for (const it of L.items) {
-            if (st.gone[it.id]) continue;
-            const dx = it.x - x, dy = it.y - y, d2 = dx * dx + dy * dy;
-            if (d2 < (it.s * 0.44) ** 2 && (!top || it.z > top.z)) top = it;
-            if (E.isFree(st, it.id) && d2 < (it.s * 0.52) ** 2 && (!freeNear || it.z > freeNear.z)) freeNear = it;
+        const x = (cx - r.left - view.x) / view.k, y = (cy - r.top - view.y) / view.k;
+        for (const it of byZ) if (!st.gone[it.id] && !held(it.id) && E.contains(it, x, y)) return it;
+        const reach = REACH_PX / view.k;
+        for (const it of byZ) {
+            if (st.gone[it.id] || held(it.id) || !E.isFree(st, it.id)) continue;
+            if (RING.some(([ox, oy]) => E.contains(it, x + ox * reach, y + oy * reach))) return it;
         }
-        if (top && !E.isFree(st, top.id) && freeNear) return freeNear;
-        return top || freeNear;
+        return null;
     }
 
     els.floor.addEventListener('pointerdown', (e) => {
-        if (e.button > 0 || !els.end.hidden) return;
+        if (e.button > 0 || !els.end.hidden || ended || moving || !st || st.over) return;
         const it = itemAt(e.clientX, e.clientY);
-        if (it) act(it.id);
+        if (!it) return;
+        if (!E.isFree(st, it.id)) { nudge(it.id); return; }
+        Sound.unlock();
+        try { els.floor.setPointerCapture(e.pointerId); } catch (_) { /* a pointer already gone */ }
+        presses.set(e.pointerId, {id: it.id, x0: e.clientX, y0: e.clientY, ghost: null});
+        itemEls[it.id].classList.add('pressed');
     });
+    els.floor.addEventListener('pointermove', (e) => {
+        const p = presses.get(e.pointerId);
+        if (!p) return;
+        if (!p.ghost && Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) < DRAG_PX) return;
+        if (!p.ghost) lift(p);
+        drag(p, e.clientX, e.clientY);
+    });
+    els.floor.addEventListener('pointerup', (e) => {
+        const p = presses.get(e.pointerId);
+        if (!p) return;
+        presses.delete(e.pointerId);
+        if (p.ghost) { drop(p, e.clientX, e.clientY); return; }
+        itemEls[p.id].classList.remove('pressed');
+        act(p.id);
+    });
+    els.floor.addEventListener('pointercancel', (e) => {
+        const p = presses.get(e.pointerId);
+        if (!p) return;
+        presses.delete(e.pointerId);
+        springBack(p);
+    });
+
+    /** The finger left its press: the item comes up off the floor, a ghost in its place. */
+    function lift(p) {
+        const it = L.items[p.id];
+        p.sq = squareOf(it);
+        p.rot = it.rot;
+        const g = document.createElement('div');
+        g.className = 'dragger';
+        g.appendChild(sprite(it.cat, it.sp));
+        Object.assign(g.style, {left: `${p.sq.left}px`, top: `${p.sq.top}px`, width: `${p.sq.width}px`, height: `${p.sq.height}px`});
+        els.fly.appendChild(g);
+        p.ghost = g;
+        itemEls[p.id].classList.remove('pressed');
+        itemEls[p.id].classList.add('lifted');
+        clearHint();
+    }
+
+    /** The item rides with the finger, raised a little so the finger never hides it. */
+    function drag(p, x, y) {
+        const tx = x - p.x0, ty = y - p.y0 - Math.min(RAISE_PX, Math.abs(x - p.x0) + Math.abs(y - p.y0));
+        p.ghost.style.transform = `translate(${tx}px, ${ty}px) rotate(${p.rot}deg) scale(1.12)`;
+        const w = p.sq.width * 1.12, h = p.sq.height * 1.12;
+        p.at = new DOMRect(p.sq.left + tx - (w - p.sq.width) / 2, p.sq.top + ty - (h - p.sq.height) / 2, w, h);
+        const t = target(p.id, x, y);
+        const hot = t && t.ok ? t.el : null;
+        if (hot !== p.hot) {
+            if (p.hot) p.hot.classList.remove('hot');
+            if (hot) hot.classList.add('hot');
+            p.hot = hot;
+        }
+    }
+
+    /**
+     * What lies under a dragged item: its own open box or the tray take it, and it goes where a
+     * tap would send it (so over the tray its box lights up when one is open); another box does not.
+     */
+    function target(id, x, y) {
+        const cat = L.items[id].cat, k = E.slotFor(st, cat);
+        const box = k >= 0 ? crates.get(st.slots[k].box) : null;
+        const lit = (b) => (b && b.up ? b : null);
+        for (const cell of els.boxes.children) {
+            const r = cell.getBoundingClientRect();
+            if (x < r.left || x > r.right || y < r.top - 12 || y > r.bottom) continue;
+            const ok = k >= 0 && Number(cell.dataset.slot) === k;
+            return {ok, el: ok ? lit(box) : null};
+        }
+        const t = els.tray.getBoundingClientRect();
+        if (x >= t.left - 12 && x <= t.right + 12 && y >= t.top - 16 && y <= t.bottom + 12) return {ok: true, el: k >= 0 ? lit(box) : els.tray};
+        return null;
+    }
+
+    function drop(p, x, y) {
+        if (p.hot) p.hot.classList.remove('hot');
+        const t = target(p.id, x, y);
+        if (t && t.ok && act(p.id, {rect: p.at, rot: p.rot})) { p.ghost.remove(); return; }
+        springBack(p);
+    }
+
+    /** Back to its place on the floor, landing with a small bounce. */
+    function springBack(p) {
+        const el = itemEls[p.id], g = p.ghost;
+        if (p.hot) p.hot.classList.remove('hot');
+        if (!g) { el.classList.remove('pressed'); return; }
+        Sound.nudge();
+        const home = squareOf(L.items[p.id]);
+        const done = () => { g.remove(); el.classList.remove('lifted'); };
+        if (REDUCED) { done(); return; }
+        g.animate([{transform: g.style.transform}, {transform: `translate(${home.left - p.sq.left}px, ${home.top - p.sq.top}px) rotate(${p.rot}deg) scale(1)`}],
+            {duration: 280, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'forwards'}).finished.then(done, done);
+    }
+
+    /** Lets go of every finger (a board change): ghosts vanish, items lie where they were. */
+    function dropPresses() {
+        for (const p of presses.values()) {
+            if (p.ghost) p.ghost.remove();
+            if (p.hot) p.hot.classList.remove('hot');
+            const el = itemEls[p.id];
+            if (el) el.classList.remove('pressed', 'lifted');
+        }
+        presses.clear();
+    }
 
     // --- end of a board -----------------------------------------------------------------
 
@@ -704,8 +873,10 @@
         const wrap = document.createElement('div');
         wrap.className = 'shot';
         wrap.dataset.room = L.roomKey;
+        wrap.style.aspectRatio = `${E.W} / ${E.H}`;
         const layer = document.createElement('div');
         layer.className = 'shot-items';
+        Object.assign(layer.style, {width: `${E.W}px`, height: `${E.H}px`});
         for (const it of L.items.slice().sort((a, b) => a.z - b.z)) {
             const el = document.createElement('div');
             el.className = 'it';
@@ -857,13 +1028,13 @@
     }
 
     function extraSlot() {
-        if (st.cap > E.TRAY || lock) return;
+        if (st.cap > E.TRAY) return;
         store.items.slot--;
         E.addSlot(st);
         actions.push({t: 'slot'});
         persist();
         const wasLost = ended && !st.over;
-        if (wasLost) { ended = false; hideEnd(); }
+        if (wasLost) { ended = false; hideEnd(); els.tray.classList.remove('shake'); }
         const wells = els.tray.querySelector('.wells');
         wells.insertAdjacentHTML('beforeend', '<span class="well extra"></span>');
         if (!REDUCED) wells.lastElementChild.animate([{transform: 'scale(0)'}, {transform: 'scale(1.15)'}, {transform: 'none'}], {duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)'});
@@ -875,7 +1046,7 @@
 
     let hintTimer = 0;
     function showHint() {
-        if (lock || ended) return;
+        if (ended) return;
         const id = E.hint(st);
         if (id < 0) return;
         store.items.hint--;
@@ -907,12 +1078,12 @@
         if (store.coached || L.mode !== 'track' || L.n !== 1 || actions.length >= 2 || st.over) return;
         const m = E.moves(st);
         const g = gen;
-        if (m.length) setTimeout(() => { if (g === gen && !store.coached && !st.over && st.taps < 2 && !lock && E.isFree(st, m[0])) pointAt(m[0], 'coach'); }, REDUCED ? 0 : 900);
+        if (m.length) setTimeout(() => { if (g === gen && !store.coached && !st.over && st.taps < 2 && E.isFree(st, m[0])) pointAt(m[0], 'coach'); }, REDUCED ? 0 : 900);
     }
     function coachStep() {
         if (store.coached) return;
         if (L.mode === 'track' && L.n === 1 && actions.filter((a) => a.t === 'tap').length >= 2) { store.coached = true; save(); return; }
-        setTimeout(() => { if (!ended && !lock) coach(); }, 450);
+        setTimeout(() => { if (!ended) coach(); }, 450);
     }
 
     // --- toast ------------------------------------------------------------------------
@@ -1047,5 +1218,18 @@
 
     open(store.mode, store.mode === 'track' ? store.level : store.endless);
     // Test hook: the engine state and a way to tap by id (used by the screenshot script).
-    window.__neat = {state: () => st, level: () => L, tap: (id) => act(id), busy: () => lock !== 0};
+    // Test hook: the engine state, a tap by id, the item under a screen point, a point that hits
+    // an item, recent flight starts (used by tools/neat-taps.mjs and the screenshot script).
+    window.__neat = {state: () => st, level: () => L, tap: (id) => act(id), busy: () => els.fly.children.length > 0,
+        itemAt: (x, y) => { const it = itemAt(x, y); return it ? it.id : -1; }, trace: () => trace.slice(),
+        pointFor: (id) => {
+            const sq = squareOf(L.items[id]);
+            let best = null;
+            for (let j = 1; j < 12; j++) for (let i = 1; i < 12; i++) {
+                const x = sq.left + (sq.width * i) / 12, y = sq.top + (sq.height * j) / 12;
+                const d = Math.abs(i - 6) + Math.abs(j - 6);
+                if (itemAt(x, y) && itemAt(x, y).id === id && (!best || d < best.d)) best = {x, y, d};
+            }
+            return best && {x: best.x, y: best.y};
+        }};
 })();

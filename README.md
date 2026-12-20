@@ -35,6 +35,7 @@ links to `<game>.7mw.de/#install`).
 ```bash
 bash start.sh              # builds Tailwind + the JS engine + jar, runs on :8090
 bash stop.sh
+tools/release.sh           # every check below plus the tests, then git push (a push deploys)
 ./gradlew test             # engine and room-state tests
 npm run check:solo         # plays 25 offline rounds through the real bundle, in Node
 npm run check:meow         # every difficulty's first 30 boards: unique, solvable, seeded
@@ -45,7 +46,7 @@ npm run check:cells        # Cell Survivor: seeded chapters, the difficulty curv
 npm run check:hooks        # Hookmaw: a seeded engine, the campaign a kiting bot plays, a cheap full crowd
 npm run check:quill        # Quillby: a seeded engine, the campaign a dodging bot plays, a cheap room of bullets
 npm run check:heist        # Heist Hop: clearable vaults, the controls, the scoring rule, links, bot matches that finish
-npm run check:neat         # Neatly: every room solvable from the start, the rules, a smooth curve a casual bot finds
+npm run check:neat         # Neatly: every room solvable from the start, shapes, the rules, the bot-measured curve
 ```
 
 Phone: `http://<your-mac-ip>:8090` on the same wifi — `start.sh` prints the address.
@@ -391,9 +392,10 @@ While working on it, `GAME=heist PORT=8130 node tools/game-dev-server.mjs`.
 ## Neatly
 
 A cozy tidy up puzzle. A room's floor is covered in 20 to 45 items lying on top of each
-other; only an item with nothing on it can be taken, and covered ones are dimmed. Two or
-three open boxes sit below, each asking for one category (books, dishes, toys, clothes,
-plants, tools, stationery, bath, food, shoes) and taking 3 items, later 4. A tapped item
+other; only an item with nothing on it can be taken, and covered ones are dimmed. What lies
+on what follows the sprites' real shapes. Two open boxes sit below (one on many later
+levels), each asking for one category (books, dishes, toys, clothes, plants, tools,
+stationery, bath, food, shoes) and taking 3 items, later 4. A tapped (or dragged) item
 flies into its open box, or into a tray of 5 slots when its box is not open yet; a full box
 closes, goes up to the shelf, and the next box slides in and takes its items out of the
 tray. One item more than the tray holds loses the level. No ads, no money, no timers.
@@ -403,13 +405,22 @@ winning order on the real rules (now and then parking an item in the tray, never
 the level allows), then lays the items down in reverse, so the first taken lies on top. Every
 board is therefore solvable from the start without power-ups. 100 track levels in eight rooms
 (Bedroom to Attic), then endless rooms. Each track level picks one of 36 boards drawn from its
-seed: `node tools/neat-check.mjs --tune` has a casual bot (any item that fits, else any free
-item) play every candidate and keeps the board nearest a smooth curve, writing the choice into
-the engine's `PICK`. `npm run check:neat` proves every level with an independent solver and
-checks the curve. Power-ups (Undo, Extra slot, Hint) come only from the shared gift drop.
+seed: `node tools/neat-check.mjs --tune` has two careless bots play every candidate (a random
+tapper, and a casual one that taps what fits when it sees one) and keeps the board nearest the
+curve, writing the choice into the engine's `PICK`: random tapping loses a tenth of the first
+levels, about half by level 30 and nearly all from 80. `npm run check:neat` proves every level
+with an independent solver and checks the curve. Power-ups (Undo, Extra slot, Hint) come only
+from the shared gift drop.
+
+Covering is judged on shapes: `tools/neat-shapes.cjs` bakes a 32 x 32 opaque mask per sprite
+from the atlas into `neat-shapes.js`, and the engine rotates and scales them in integers (a
+sine table). An item covers another when it hides at least 8 percent of it, and the generator
+keeps every overlapping pair under 3 or at 14 percent and more, so nothing looks in between.
+`node tools/neat-taps.mjs` drives the dev twin in Chromium: eight taps 60 ms apart, all taken
+in order with their flights starting at once, and dragging.
 
 The art (an item atlas, eight floors, the icon) is generated; `tools/neat-art.cjs` builds the
-WebP files from sources kept outside the repo. `docs/neat-spec.md` is the contract. While
+WebP files from sources kept outside the repo; rerun `tools/neat-shapes.cjs` after it. `docs/neat-spec.md` is the contract. While
 working on it, `GAME=neat PORT=8131 node tools/game-dev-server.mjs`.
 
 ## Schwarzer Peter

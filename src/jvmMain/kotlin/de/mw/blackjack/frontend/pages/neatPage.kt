@@ -41,6 +41,7 @@ fun neatPage(): String = buildString {
             link(rel = "icon", href = asset("/static/img/games/neat-192.png"), type = "image/png")
             installable(Apps.neat)
             link(rel = "stylesheet", href = asset("/static/neat/neat.css"))
+            script(src = asset("/static/neat/neat-shapes.js")) { defer = true }
             script(src = asset("/static/neat/neat-engine.js")) { defer = true }
             script(src = asset("/static/gift.js")) { defer = true }
             script(src = asset("/static/neat/neat.js")) { defer = true }

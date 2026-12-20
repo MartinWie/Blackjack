@@ -190,6 +190,7 @@ const SHELL = [
     '/static/heist/img/thief-red.webp',
     '/static/heist/img/tile.webp',
     '/static/heist/img/turret.webp',
+    '/static/neat/neat-shapes.js',
     '/static/neat/neat-engine.js',
     '/static/neat/neat.js',
     '/static/neat/neat.css',

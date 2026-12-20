@@ -73,8 +73,10 @@ what a change needs to know.
   `check:draft`) fights every card against every other card of its rarity on shared
   base armies; none may clearly beat more than two thirds of them. Card strength lives in
   the engine's `POWER` table; after a rules change run `node tools/draft-cards.mjs --tune`
-  and keep what it writes. The Dockerfile runs these checks, `check:cells`,
-  `check:hooks`, `check:quill`, `check:heist` and `check:neat`, so a failing check stops the deploy.
+  and keep what it writes.
+- **Release with `tools/release.sh`**: it runs `./gradlew test` and every `check:*` script, then
+  pushes main (a push deploys). The Docker build only runs `check:offline`, so a push made any
+  other way skips the game checks. `--no-push` checks only.
 - **Cell Survivor's chapters are seeds** (`chapter(n)`), and its difficulty curve is
   set by `check:cells`'s bot: a change to weapons or wave health moves every chapter.
 - **Both canvas games are built for crowds.** No allocations in a frame's hot loops,
@@ -112,10 +114,14 @@ what a change needs to know.
 - **Neatly is seeded and always solvable.** `neat-engine.js` builds a level from its number by
   playing a winning order first and laying items down in reverse, so no board can trap a
   player; no `Math.random`, sin, cos, pow, sqrt (`check:neat` scans). Each track level's board
-  is chosen by the casual bot (`PICK`): after changing the generator or the rules, run
+  is chosen by the random and casual bots (`PICK`): after changing the generator or the rules, run
   `node tools/neat-check.mjs --tune`, keep what it writes and update the check's `GOLDEN`; every level moves with it.
+  Covering uses the sprites' baked shapes (`neat-shapes.js`, from `tools/neat-shapes.cjs`; rebake
+  after new art, then tune). The page hit tests with the same `contains`, so a free item looks free.
   `neat.js` never decides where an item goes: the engine answers a tap at once and the page
-  only plays it back (Undo is a replay of the saved actions, save `neat.v1`).
+  only plays it back (Undo is a replay of the saved actions, save `neat.v1`). A tap's flight never
+  waits for box changes (they play on a track per slot); `node tools/neat-taps.mjs` (Playwright,
+  not part of the release checks) proves eight taps 60 ms apart and dragging.
 - **Schwarzer Peter is hidden information, so the server decides everything**: it deals,
   validates every draw and sends each phone only its own hand plus counts (`PeterRoom.snapshot`;
   `PeterRoomTest` holds that). `peter.js` never decides a pair or a loser. The UI must play
@@ -157,6 +163,7 @@ what a change needs to know.
 ## Checks
 
 ```bash
+tools/release.sh     # everything below, then git push (--no-push to only check)
 ./gradlew test       # engine + room state machine (JVM and common)
 npm run check:solo   # the offline path: real bundle + real bank.js, 25 rounds in Node
 npm run check:meow   # Hide & Meow boards: unique, solvable without guessing, seeded
