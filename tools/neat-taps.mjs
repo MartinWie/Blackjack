@@ -145,7 +145,7 @@ try {
     const spots = await page.evaluate(() => {
         const f = document.getElementById('floor').getBoundingClientRect(), st = window.__neat.state(), E = window.NeatEngine;
         let bare = null, covered = null;
-        for (let y = f.top + 20; y < f.bottom - 20; y += 9) for (let x = f.left + 120; x < f.right - 120; x += 9) {
+        for (let y = f.top + 80; y < f.bottom - 20; y += 9) for (let x = f.left + 120; x < f.right - 120; x += 9) {
             const id = window.__neat.itemAt(x, y);
             if (id < 0 && !bare) bare = {x, y};
             if (id >= 0 && !E.isFree(st, id) && !covered) covered = {x, y};
@@ -184,7 +184,7 @@ try {
     }
     {
         await page.evaluate(() => window.__neat.panTo(0));
-        const at = await page.evaluate(() => { const f = document.getElementById('floor').getBoundingClientRect(); for (let y = f.top + 20; y < f.bottom - 20; y += 9) for (let x = f.left + 40; x < f.right - 200; x += 9) if (window.__neat.itemAt(x, y) < 0) return {x, y}; return null; });
+        const at = await page.evaluate(() => { const f = document.getElementById('floor').getBoundingClientRect(); for (let y = f.top + 80; y < f.bottom - 20; y += 9) for (let x = f.left + 40; x < f.right - 200; x += 9) if (window.__neat.itemAt(x, y) < 0) return {x, y}; return null; });
         const s = await swipe(at, 160, 0, 6, 120);
         await still();
         const b = await view();
@@ -227,7 +227,7 @@ try {
         await cdp.send('Emulation.setCPUThrottlingRate', {rate: 4});
         await cdp.send('Performance.enable');
         const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'LayoutCount').value;
-        const at = await page.evaluate(() => { const v = window.__neat.view(); window.__neat.panTo(v.hi / 2); const f = document.getElementById('floor').getBoundingClientRect(); for (let y = f.top + 20; y < f.bottom - 20; y += 7) for (let x = f.left + 150; x < f.right - 60; x += 7) { const id = window.__neat.itemAt(x, y); if (id < 0 || !window.NeatEngine.isFree(window.__neat.state(), id)) return {x, y}; } return null; });
+        const at = await page.evaluate(() => { const v = window.__neat.view(); window.__neat.panTo(v.hi / 2); const f = document.getElementById('floor').getBoundingClientRect(); for (let y = f.top + 80; y < f.bottom - 20; y += 7) for (let x = f.left + 150; x < f.right - 60; x += 7) { const id = window.__neat.itemAt(x, y); if (id < 0 || !window.NeatEngine.isFree(window.__neat.state(), id)) return {x, y}; } return null; });
         await page.evaluate(() => { window.__fr = []; let last = 0; const f = (t) => { if (!window.__fr) return; if (last) window.__fr.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
         const l0 = await layouts();
         await page.mouse.move(at.x, at.y);
@@ -239,7 +239,7 @@ try {
         const fr = await page.evaluate(() => { const a = window.__fr; window.__fr = null; return a; });
         const slow = fr.filter((d) => d > 25).length, mean = fr.reduce((a, b) => a + b, 0) / fr.length;
         check(l1 - l0 <= 2 && mean < 18.5 && slow <= fr.length * 0.05, `160 items pan at ${(1000 / mean).toFixed(0)} frames a second on a 4x slowed processor (${slow} of ${fr.length} frames late, ${l1 - l0} layouts)`);
-        check(!(await page.evaluate(() => document.getElementById('pan').classList.contains('moving'))), 'will-change is gone once the room rests');
+        check(await page.evaluate(() => { const e = document.querySelector('.it.covered .sp'); return getComputedStyle(e).filter === 'none' && getComputedStyle(e).backgroundImage.startsWith('url("blob:'); }), 'covered items are dimmed by a baked sheet, not a live filter');
     }
     check(!errors.length, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`);
 } finally {

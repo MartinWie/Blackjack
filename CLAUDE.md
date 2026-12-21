@@ -44,7 +44,8 @@ what a change needs to know.
 - **The top of every page clears the status bar through `--top`** (each game's CSS, and
   `input.css` for the Tailwind pages). iPhone Safari draws a tab under its status bar, blurred,
   and reports no inset for it, so `--top` is at least 62px there. Headers, HUDs, sheets and
-  toasts start at `var(--top)`, never at a fixed few pixels. `html { touch-action:
+  toasts start at `var(--top)`, never at a fixed few pixels. iOS 27 starts the page below the bar
+  instead, which leaves those 62px empty: let the scene fill them, as Neatly's room does. `html { touch-action:
   manipulation }` and the pinch block in `sw-register.js` keep iOS from zooming a game.
 - **Every game has a dev twin**: `GAME=<game> PORT=<p> node tools/game-dev-server.mjs` serves
   `tools/<game>-dev.html` with `static/` from source, no jar. A markup change in `<game>Page.kt`

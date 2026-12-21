@@ -26,6 +26,7 @@
     const ms = (n) => (REDUCED ? 1 : n);
     // The position bar's length, as in the stylesheet.
     const WHERE_PX = 96;
+    const DPR = window.devicePixelRatio || 1;
 
     const ICON = {
         play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -47,7 +48,7 @@
 
     const $ = (id) => document.getElementById(id);
     const els = {
-        app: $('app'), level: $('level'), room: $('room'), shelf: $('shelf'), stage: $('stage'), floor: $('floor'), pan: $('pan'), items: $('items'),
+        app: $('app'), level: $('level'), bar: $('bar'), hud: document.querySelector('.hud'), shelf: $('shelf'), stage: $('stage'), floor: $('floor'), pan: $('pan'), items: $('items'),
         sideL: $('side-l'), sideR: $('side-r'), where: $('where'),
         boxes: $('boxes'), tray: $('tray'), powers: $('powers'), fly: $('fly'), toast: $('toast'), end: $('end'),
         levelsBtn: $('levels-btn'), restartBtn: $('restart-btn'), helpBtn: $('help-btn'),
@@ -154,26 +155,59 @@
     const spriteHTML = (cat, sp, cls = 'sp') => `<i class="${cls}" style="background-position:${(sp * 100) / (E.SPRITES - 1)}% ${(cat * 100) / (E.CATS.length - 1)}%"></i>`;
     const badgeHTML = (cat) => spriteHTML(cat, BADGE[catKey(cat)]);
 
+    /** Draws the dimmed copy of the sheet that covered items use; until it is there a filter dims them. */
+    function bakeDim() {
+        const img = new Image();
+        img.onload = () => {
+            const c = document.createElement('canvas'), g = c.getContext('2d');
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            const wash = (mode, alpha, fill) => { g.globalCompositeOperation = mode; g.globalAlpha = alpha; g.fillStyle = fill; g.fillRect(0, 0, c.width, c.height); };
+            g.drawImage(img, 0, 0);
+            wash('saturation', 0.58, '#808080');
+            wash('source-over', 0.2, '#000');
+            // The washes cover the gaps too: keep only what the sheet itself has.
+            g.globalCompositeOperation = 'destination-in';
+            g.globalAlpha = 1;
+            g.drawImage(img, 0, 0);
+            c.toBlob((blob) => {
+                c.width = c.height = 0;
+                if (!blob) return;
+                const url = URL.createObjectURL(blob), dim = new Image();
+                dim.src = url;
+                dim.decode().then(() => {
+                    els.items.style.setProperty('--dim', `url(${url})`);
+                    els.items.classList.add('dimmed');
+                }).catch(() => { /* the filter stays */ });
+            });
+        };
+        img.src = getComputedStyle(els.boxes.querySelector('.sp')).backgroundImage.slice(5, -2);
+    }
+
     // --- layout -----------------------------------------------------------------------
 
     /**
-     * The room is as tall as the stage and as wide as that makes it, so it runs past the screen
-     * sideways. `view.k` is the scale, `view.w` the visible width, `view.x` the room's pixel at the
-     * left edge of the screen, between `lo` and `hi`. Only `paintPan` moves the room.
+     * The room fills the stage from its top edge; its items start at `view.y`, below the status bar
+     * (the buttons float over the free strip above the items). It is as wide as its height makes it,
+     * so it runs past the screen sideways. `view.k` is the scale, `view.w` the visible width,
+     * `view.x` the room's pixel at the left edge of the screen, between `lo` and `hi`. Only
+     * `paintPan` moves the room.
      */
-    const view = {k: 1, w: 0, h: 0, x: 0, lo: 0, hi: 0};
+    const view = {k: 1, w: 0, h: 0, x: 0, y: 0, lo: 0, hi: 0};
     els.items.style.width = `${E.W}px`;
     els.items.style.height = `${E.H}px`;
     const clampX = (x) => Math.max(view.lo, Math.min(view.hi, x));
     function fit() {
         const w = els.floor.clientWidth, h = els.floor.clientHeight;
         if (!w || !h || !L) return;
-        if (w !== view.w || h !== view.h) {
+        const over = getComputedStyle(els.hud).position === 'absolute', y = over ? els.hud.offsetTop : 0;
+        if (w !== view.w || h !== view.h || y !== view.y) {
             const mid = view.w ? (view.x + view.w / 2) / view.k : E.W / 2;
-            const k = Math.max(h / E.H, w / E.W);
-            Object.assign(view, {k, w, h, lo: 0, hi: Math.max(0, E.W * k - w)});
+            const k = Math.max((h - y) / E.H, w / E.W);
+            Object.assign(view, {k, w, h, y, lo: 0, hi: Math.max(0, E.W * k - w)});
             els.pan.style.width = `${E.W * k}px`;
-            els.pan.style.height = `${E.H * k}px`;
+            els.pan.style.height = `${E.H * k + y}px`;
+            els.items.style.top = `${y}px`;
             els.items.style.transform = `scale(${k})`;
             els.where.style.setProperty('--w', w / (E.W * k));
             els.where.hidden = view.hi < 1;
@@ -191,19 +225,19 @@
     function placeFinger(f) {
         const it = L.items[Number(f.dataset.id)];
         f.style.left = `${it.x * view.k}px`;
-        f.style.top = `${it.y * view.k}px`;
+        f.style.top = `${view.y + it.y * view.k}px`;
     }
     /** An item's square on screen, upright (its rotation is `it.rot`). */
     function squareOf(it) {
         const r = els.floor.getBoundingClientRect(), size = it.s * view.k;
-        return new DOMRect(r.left - view.x + it.x * view.k - size / 2, r.top + it.y * view.k - size / 2, size, size);
+        return new DOMRect(r.left - view.x + it.x * view.k - size / 2, r.top + view.y + it.y * view.k - size / 2, size, size);
     }
 
     // --- panning ------------------------------------------------------------------------
 
     // One loop moves the room: `drag` follows a finger, `glide` coasts and springs back from an
     // edge, `tween` travels to a spot. It reads no layout and writes one transform on the room.
-    const GLIDE_MS = 325, SPRING = 0.014, CATCH = 0.5;
+    const TRAIL_MS = 70, GLIDE_MS = 325, SPRING = 0.014, CATCH = 0.5;
     const motion = {kind: null, raf: 0, last: 0, v: 0, from: 0, to: 0, t0: 0, dur: 0, then: null};
     // Free items that fit an open box, as room pixels, for the glow at the edges.
     let fits = [];
@@ -224,7 +258,8 @@
 
     /** Puts the room, the position bar and the edges where `view.x` says. */
     function paintPan() {
-        els.pan.style.transform = `translate3d(${-view.x}px, 0, 0)`;
+        // On whole device pixels: between them the sprites shimmer as the room slows.
+        els.pan.style.transform = `translate3d(${-Math.round(view.x * DPR) / DPR}px, 0, 0)`;
         const span = view.hi || 1, at = Math.max(0, Math.min(1, view.x / span));
         els.where.firstElementChild.style.transform = `translate3d(${at * (view.hi / (view.hi + view.w || 1)) * WHERE_PX}px, 0, 0)`;
         // The nearest fitting item off each side lights that edge in its box's colour.
@@ -243,8 +278,7 @@
 
     function run(kind) {
         motion.kind = kind;
-        els.pan.classList.add('moving');
-        if (!motion.raf) { motion.last = performance.now(); motion.raf = requestAnimationFrame(step); }
+        if (!motion.raf) { motion.last = 0; motion.raf = requestAnimationFrame(step); }
     }
     /** Stops the room where it is; returns how fast it was going, in pixels a millisecond. */
     function stopPan() {
@@ -252,11 +286,11 @@
         cancelAnimationFrame(motion.raf);
         Object.assign(motion, {kind: null, raf: 0, v: 0, then: null});
         touring = false;
-        els.pan.classList.remove('moving');
         return v;
     }
     function step(now) {
-        const dt = Math.min(34, Math.max(1, now - motion.last));
+        // The first frame counts as a whole one: a frame's own clock may read earlier than the event that asked for it.
+        const dt = motion.last ? Math.min(34, Math.max(1, now - motion.last)) : 1000 / 60;
         motion.last = now;
         motion.raf = 0;
         let going = true;
@@ -303,9 +337,11 @@
 
     /** Follows the finger; past an edge the room gives less and less. */
     function dragPan(p, x, t) {
-        const dt = t - p.t;
-        if (dt > 0) p.v = 0.7 * ((p.x - x) / dt) + 0.3 * p.v;
-        p.x = x;
+        // Its speed over the last moments, not the last event: single events come unevenly.
+        while (p.trail.length > 1 && t - p.trail[0].t > TRAIL_MS) p.trail.shift();
+        p.trail.push({x, t});
+        const first = p.trail[0];
+        if (t > first.t) p.v = (first.x - x) / (t - first.t);
         p.t = t;
         const raw = p.from - (x - p.x0), edge = clampX(raw), d = raw - edge;
         view.x = edge + (d ? (d * 0.55 * view.w) / (view.w + 0.55 * Math.abs(d)) : 0);
@@ -316,7 +352,7 @@
         p.id = -1;
         // One finger pans at a time.
         for (const o of presses.values()) if (o.pan) return;
-        Object.assign(p, {pan: true, x0: x, x, t, v: 0, from: view.x});
+        Object.assign(p, {pan: true, x0: x, t, v: 0, trail: [{x, t}], from: view.x});
         run('drag');
     }
     function endPan(p, t) {
@@ -384,7 +420,6 @@
         st = E.replay(L, actions);
         persist();
         els.level.textContent = mode === 'track' ? `Level ${L.n}` : `Endless ${L.n}`;
-        els.room.textContent = L.roomName;
         els.floor.dataset.room = L.roomKey;
         document.body.dataset.room = L.roomKey;
         stopPan();
@@ -446,7 +481,7 @@
     let shelving = 0, rowX = 0;
     function renderShelf() {
         shelving = 0;
-        els.shelf.innerHTML = '<div class="rail"><div class="row"></div></div><div class="plank"><i></i></div>';
+        els.shelf.innerHTML = '<div class="rail"><div class="row"></div></div>';
         const row = els.shelf.querySelector('.row');
         L.queue.forEach((cat, q) => {
             const s = document.createElement('div');
@@ -459,7 +494,7 @@
         paintShelf(true);
         placeShelf(false);
     }
-    /** Centred while every box fits; a longer row slides along with the open boxes. The plank fills as boxes close. */
+    /** Centred while every box fits; a longer row slides along with the open boxes. The level's bar fills as boxes close. */
     function placeShelf(animate) {
         const rail = els.shelf.querySelector('.rail');
         if (!rail || !L) return;
@@ -469,7 +504,7 @@
         row.style.transition = animate && !REDUCED ? '' : 'none';
         rowX = x;
         row.style.transform = `translateX(${-x}px)`;
-        els.shelf.querySelector('.plank i').style.transform = `scaleX(${st.closed / L.queue.length})`;
+        els.bar.style.transform = `scaleX(${st.closed / L.queue.length})`;
     }
     /** Open marks follow the boxes standing on screen; done marks are set as a box lands (`toShelf`), or here when redrawn. */
     function paintShelf(redraw) {
@@ -546,6 +581,7 @@
         els.tray.classList.remove('shake', 'hot');
         const wells = els.tray.querySelector('.wells');
         for (let k = 0; k < st.cap; k++) wells.insertAdjacentHTML('beforeend', `<span class="well${k >= E.TRAY ? ' extra' : ''}"></span>`);
+        els.tray.style.setProperty('--n', st.cap);
         trayView = [];
         st.tray.forEach((id) => trayView.push({id, el: trayItem(id), landed: Promise.resolve()}));
         layoutTray(false);
@@ -878,7 +914,7 @@
     /** The item under a point: the top one whose shape is there; in a gap, a free one within a fingertip. */
     function itemAt(cx, cy) {
         const r = els.floor.getBoundingClientRect();
-        const x = (cx - r.left + view.x) / view.k, y = (cy - r.top) / view.k;
+        const x = (cx - r.left + view.x) / view.k, y = (cy - r.top - view.y) / view.k;
         beside = false;
         for (const it of byZ) if (!st.gone[it.id] && !held(it.id) && E.contains(it, x, y)) return it;
         const reach = REACH_PX / view.k;
@@ -938,16 +974,12 @@
         else if (p.id >= 0) springBack(p);
     });
     // Trackpads and wheels pan too.
-    let wheelTimer = 0;
     els.floor.addEventListener('wheel', (e) => {
         e.preventDefault();
         if (!els.end.hidden || presses.size) return;
         stopPan();
         view.x = clampX(view.x + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY));
-        els.pan.classList.add('moving');
         paintPan();
-        clearTimeout(wheelTimer);
-        wheelTimer = setTimeout(() => { if (!motion.kind) els.pan.classList.remove('moving'); }, 160);
     }, {passive: false});
 
     /** The finger left its press: the item comes up off the floor, a ghost in its place. */
@@ -1262,6 +1294,7 @@
         if (wasLost) { ended = false; hideEnd(); els.tray.classList.remove('shake'); }
         const wells = els.tray.querySelector('.wells');
         wells.insertAdjacentHTML('beforeend', '<span class="well extra"></span>');
+        els.tray.style.setProperty('--n', st.cap);
         if (!REDUCED) wells.lastElementChild.animate([{transform: 'scale(0)'}, {transform: 'scale(1.15)'}, {transform: 'none'}], {duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)'});
         layoutTray(true);
         paintTray();
@@ -1444,6 +1477,7 @@
     else window.addEventListener('resize', () => { fit(); fitShot(); });
 
     open(store.mode, store.mode === 'track' ? store.level : store.endless);
+    bakeDim();
     // Test hook: the engine state, a tap by id, the item under a screen point, a point that hits
     // an item, recent flight starts (used by tools/neat-taps.mjs and the screenshot script).
     window.__neat = {state: () => st, level: () => L, tap: (id) => act(id), busy: () => els.fly.children.length > 0,
