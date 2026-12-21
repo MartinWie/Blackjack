@@ -228,7 +228,7 @@ try {
         await cdp.send('Performance.enable');
         const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'LayoutCount').value;
         const at = await page.evaluate(() => { const v = window.__neat.view(); window.__neat.panTo(v.hi / 2); const f = document.getElementById('floor').getBoundingClientRect(); for (let y = f.top + 20; y < f.bottom - 20; y += 7) for (let x = f.left + 150; x < f.right - 60; x += 7) { const id = window.__neat.itemAt(x, y); if (id < 0 || !window.NeatEngine.isFree(window.__neat.state(), id)) return {x, y}; } return null; });
-        await page.evaluate(() => { window.__fr = []; let last = 0; const f = (t) => { if (last) window.__fr.push(t - last); last = t; if (window.__fr) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        await page.evaluate(() => { window.__fr = []; let last = 0; const f = (t) => { if (!window.__fr) return; if (last) window.__fr.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
         const l0 = await layouts();
         await page.mouse.move(at.x, at.y);
         await page.mouse.down();
