@@ -22,10 +22,15 @@ step "gradle test"
 # copyEngine refreshes static/vendor/engine.js, which check:solo plays.
 ./gradlew test copyEngine -q
 
-for s in $(node -p "Object.keys(require('./package.json').scripts).filter(k => k.startsWith('check:')).join(' ')"); do
-    step "$s"
-    npm run -s "$s"
-done
+# Four at a time: each check is one thread, so the ones that time themselves stay honest.
+step "game checks"
+logs=$(mktemp -d)
+export logs
+node -p "Object.keys(require('./package.json').scripts).filter(k => k.startsWith('check:')).join('\n')" |
+    xargs -P 4 -I{} bash -c '
+        if npm run -s "{}" > "$logs/{}.log" 2>&1; then echo "ok   {}"
+        else echo "FAIL {}"; cat "$logs/{}.log"; exit 1; fi' ||
+    { echo; echo "A check failed; nothing was pushed."; exit 1; }
 
 echo; echo "All checks passed in $((SECONDS - start)) s."
 if [[ $push == 1 ]]; then
