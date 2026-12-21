@@ -391,10 +391,9 @@ While working on it, `GAME=heist PORT=8130 node tools/game-dev-server.mjs`.
 
 ## Neatly
 
-A cozy tidy up puzzle. A room's floor is covered in 20 to 45 items lying on top of each
-other; only an item with nothing on it can be taken, and covered ones are dimmed. What lies
-on what follows the sprites' real shapes. Two open boxes sit below (one on many later
-levels), each asking for one category (books, dishes, toys, clothes, plants, tools,
+A cozy tidy up puzzle. A room is about three phone screens wide (swipe sideways to pan) and
+its floor holds 42 to 160 items in deep piles; only an item with nothing on it can be taken, and covered ones are dimmed. What lies
+on what follows the sprites' real shapes. Two or three open boxes sit below, each asking for one category (books, dishes, toys, clothes, plants, tools,
 stationery, bath, food, shoes) and taking 3 items, later 4. A tapped (or dragged) item
 flies into its open box, or into a tray of 5 slots when its box is not open yet; a full box
 closes, goes up to the shelf, and the next box slides in and takes its items out of the
@@ -407,8 +406,9 @@ board is therefore solvable from the start without power-ups. 100 track levels i
 (Bedroom to Attic), then endless rooms. Each track level picks one of 36 boards drawn from its
 seed: `node tools/neat-check.mjs --tune` has two careless bots play every candidate (a random
 tapper, and a casual one that taps what fits when it sees one) and keeps the board nearest the
-curve, writing the choice into the engine's `PICK`: random tapping loses a tenth of the first
-levels, about half by level 30 and nearly all from 80. `npm run check:neat` proves every level
+curve, writing the choice into the engine's `PICK`: it is hard from the start, with 7 to 10
+categories on every board. Random tapping nearly always loses; tapping whatever fits loses about
+30 percent of level 1 and over 70 percent of the last levels. `npm run check:neat` proves every level
 with an independent solver and checks the curve. Power-ups (Undo, Extra slot, Hint) come only
 from the shared gift drop.
 
@@ -417,9 +417,10 @@ from the atlas into `neat-shapes.js`, and the engine rotates and scales them in 
 sine table). An item covers another when it hides at least 8 percent of it, and the generator
 keeps every overlapping pair under 3 or at 14 percent and more, so nothing looks in between.
 `node tools/neat-taps.mjs` drives the dev twin in Chromium: eight taps 60 ms apart, all taken
-in order with their flights starting at once, and dragging.
+in order with their flights starting at once, dragging, and panning (a full room keeps its
+frame rate on a processor slowed four times).
 
-The art (an item atlas, eight floors, the icon) is generated; `tools/neat-art.cjs` builds the
+The art (an item atlas, eight wide rooms, the icon) is generated; `tools/neat-art.cjs` builds the
 WebP files from sources kept outside the repo; rerun `tools/neat-shapes.cjs` after it. `docs/neat-spec.md` is the contract. While
 working on it, `GAME=neat PORT=8131 node tools/game-dev-server.mjs`.
 

@@ -3,7 +3,8 @@
  * file only draws them and plays the motion. The engine answers a tap at once and its flight
  * starts at once; a box closing, the next one sliding in and the tray emptying into it play on
  * a track per slot that never holds a tap back (and hurries when it falls behind). A free item can also be dragged to its box
- * or the tray; anywhere else it springs back.
+ * or the tray; anywhere else it springs back. The room is wider than the screen: a sideways swipe
+ * from the floor or a covered item pans it.
  *
  * Progress is one localStorage key: the track level, the endless count, stars per level,
  * the power-up pouch, sound, and the board in progress as its list of actions (the
@@ -23,6 +24,8 @@
     // The sprite that stands for its category on a box.
     const BADGE = {books: 1, dishes: 3, toys: 0, clothes: 0, plants: 1, tools: 0, stationery: 0, bath: 0, food: 0, shoes: 0};
     const ms = (n) => (REDUCED ? 1 : n);
+    // The position bar's length, as in the stylesheet.
+    const WHERE_PX = 96;
 
     const ICON = {
         play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -44,7 +47,8 @@
 
     const $ = (id) => document.getElementById(id);
     const els = {
-        app: $('app'), level: $('level'), room: $('room'), shelf: $('shelf'), stage: $('stage'), floor: $('floor'), items: $('items'),
+        app: $('app'), level: $('level'), room: $('room'), shelf: $('shelf'), stage: $('stage'), floor: $('floor'), pan: $('pan'), items: $('items'),
+        sideL: $('side-l'), sideR: $('side-r'), where: $('where'),
         boxes: $('boxes'), tray: $('tray'), powers: $('powers'), fly: $('fly'), toast: $('toast'), end: $('end'),
         levelsBtn: $('levels-btn'), restartBtn: $('restart-btn'), helpBtn: $('help-btn'),
         sheet: $('sheet'), sheetBody: $('sheet-body'), sheetClose: $('sheet-close'),
@@ -153,37 +157,203 @@
     // --- layout -----------------------------------------------------------------------
 
     /**
-     * The floor fills the stage; the engine's square W x H layer is fitted by the pile's bounding
-     * box and drawn as is (shapes decide what covers what, so the picture is never mirrored).
+     * The room is as tall as the stage and as wide as that makes it, so it runs past the screen
+     * sideways. `view.k` is the scale, `view.w` the visible width, `view.x` the room's pixel at the
+     * left edge of the screen, between `lo` and `hi`. Only `paintPan` moves the room.
      */
-    let view = {x: 0, y: 0, k: 1};
-    const MARGIN = 20, MAX_K = 0.62;
+    const view = {k: 1, w: 0, h: 0, x: 0, lo: 0, hi: 0};
     els.items.style.width = `${E.W}px`;
     els.items.style.height = `${E.H}px`;
+    const clampX = (x) => Math.max(view.lo, Math.min(view.hi, x));
     function fit() {
         const w = els.floor.clientWidth, h = els.floor.clientHeight;
         if (!w || !h || !L) return;
-        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-        for (const it of L.items) {
-            const r = it.s / 2;
-            x0 = Math.min(x0, it.x - r); x1 = Math.max(x1, it.x + r); y0 = Math.min(y0, it.y - r); y1 = Math.max(y1, it.y + r);
+        if (w !== view.w || h !== view.h) {
+            const mid = view.w ? (view.x + view.w / 2) / view.k : E.W / 2;
+            const k = Math.max(h / E.H, w / E.W);
+            Object.assign(view, {k, w, h, lo: 0, hi: Math.max(0, E.W * k - w)});
+            els.pan.style.width = `${E.W * k}px`;
+            els.pan.style.height = `${E.H * k}px`;
+            els.items.style.transform = `scale(${k})`;
+            els.where.style.setProperty('--w', w / (E.W * k));
+            els.where.hidden = view.hi < 1;
+            const toured = touring;
+            stopPan();
+            view.x = clampX(mid * k - w / 2);
+            els.pan.querySelectorAll('.finger').forEach(placeFinger);
+            markFits();
+            // Resized during the opening pan: straight to where play starts.
+            if (toured) { view.x = homeX(); paintPan(); }
         }
-        x0 -= MARGIN; y0 -= MARGIN; x1 += MARGIN; y1 += MARGIN;
-        const k = Math.min(MAX_K, w / (x1 - x0), h / (y1 - y0));
-        view = {x: (w - (x1 - x0) * k) / 2 - x0 * k, y: (h - (y1 - y0) * k) / 2 - y0 * k, k};
-        els.items.style.transform = `translate(${view.x}px, ${view.y}px) scale(${k})`;
-        els.floor.querySelectorAll('.finger').forEach(placeFinger);
+        placeShelf(false);
         layoutTray(false);
     }
     function placeFinger(f) {
         const it = L.items[Number(f.dataset.id)];
-        f.style.left = `${view.x + it.x * view.k}px`;
-        f.style.top = `${view.y + it.y * view.k}px`;
+        f.style.left = `${it.x * view.k}px`;
+        f.style.top = `${it.y * view.k}px`;
     }
     /** An item's square on screen, upright (its rotation is `it.rot`). */
     function squareOf(it) {
         const r = els.floor.getBoundingClientRect(), size = it.s * view.k;
-        return new DOMRect(r.left + view.x + it.x * view.k - size / 2, r.top + view.y + it.y * view.k - size / 2, size, size);
+        return new DOMRect(r.left - view.x + it.x * view.k - size / 2, r.top + it.y * view.k - size / 2, size, size);
+    }
+
+    // --- panning ------------------------------------------------------------------------
+
+    // One loop moves the room: `drag` follows a finger, `glide` coasts and springs back from an
+    // edge, `tween` travels to a spot. It reads no layout and writes one transform on the room.
+    const GLIDE_MS = 325, SPRING = 0.014, CATCH = 0.5;
+    const motion = {kind: null, raf: 0, last: 0, v: 0, from: 0, to: 0, t0: 0, dur: 0, then: null};
+    // Free items that fit an open box, as room pixels, for the glow at the edges.
+    let fits = [];
+    // The opening pan is waiting or running; anything else that moves the room ends it.
+    let touring = false;
+    const shown = {l: null, r: null, ml: null, mr: null};
+
+    function markFits() {
+        fits = [];
+        if (st && !st.over) {
+            for (const it of L.items) {
+                if (!E.isFree(st, it.id) || E.slotFor(st, it.cat) < 0) continue;
+                fits.push({x0: (it.x - it.s * 0.25) * view.k, x1: (it.x + it.s * 0.25) * view.k, c: COLOURS[catKey(it.cat)]});
+            }
+        }
+        paintPan();
+    }
+
+    /** Puts the room, the position bar and the edges where `view.x` says. */
+    function paintPan() {
+        els.pan.style.transform = `translate3d(${-view.x}px, 0, 0)`;
+        const span = view.hi || 1, at = Math.max(0, Math.min(1, view.x / span));
+        els.where.firstElementChild.style.transform = `translate3d(${at * (view.hi / (view.hi + view.w || 1)) * WHERE_PX}px, 0, 0)`;
+        // The nearest fitting item off each side lights that edge in its box's colour.
+        let l = '', r = '', dl = 1e9, dr = 1e9;
+        for (let i = 0; i < fits.length; i++) {
+            const f = fits[i], a = view.x - f.x1, b = f.x0 - view.x - view.w;
+            if (a > 0 && a < dl) { dl = a; l = f.c; }
+            if (b > 0 && b < dr) { dr = b; r = f.c; }
+        }
+        const ml = view.x > view.lo + 3, mr = view.x < view.hi - 3;
+        if (ml !== shown.ml) { shown.ml = ml; els.sideL.classList.toggle('more', ml); }
+        if (mr !== shown.mr) { shown.mr = mr; els.sideR.classList.toggle('more', mr); }
+        if (l !== shown.l) { shown.l = l; if (l) els.sideL.style.setProperty('--c', l); els.sideL.classList.toggle('lit', !!l); }
+        if (r !== shown.r) { shown.r = r; if (r) els.sideR.style.setProperty('--c', r); els.sideR.classList.toggle('lit', !!r); }
+    }
+
+    function run(kind) {
+        motion.kind = kind;
+        els.pan.classList.add('moving');
+        if (!motion.raf) { motion.last = performance.now(); motion.raf = requestAnimationFrame(step); }
+    }
+    /** Stops the room where it is; returns how fast it was going, in pixels a millisecond. */
+    function stopPan() {
+        const v = motion.kind === 'tween' ? 9 : motion.kind === 'glide' ? Math.abs(motion.v) : 0;
+        cancelAnimationFrame(motion.raf);
+        Object.assign(motion, {kind: null, raf: 0, v: 0, then: null});
+        touring = false;
+        els.pan.classList.remove('moving');
+        return v;
+    }
+    function step(now) {
+        const dt = Math.min(34, Math.max(1, now - motion.last));
+        motion.last = now;
+        motion.raf = 0;
+        let going = true;
+        if (motion.kind === 'glide') {
+            const edge = clampX(view.x), d = view.x - edge;
+            if (d) {
+                // Past an edge: a critically damped spring home.
+                const a = motion.v + SPRING * d, e = Math.exp(-SPRING * dt), rest = (d + a * dt) * e;
+                motion.v = (motion.v - SPRING * a * dt) * e;
+                view.x = edge + rest;
+                if (Math.abs(rest) < 0.4 && Math.abs(motion.v) < 0.02) { view.x = edge; going = false; }
+            } else {
+                view.x += motion.v * dt;
+                motion.v *= Math.exp(-dt / GLIDE_MS);
+                going = Math.abs(motion.v) >= 0.02 || view.x !== clampX(view.x);
+            }
+        } else if (motion.kind === 'tween') {
+            const t = Math.min(1, Math.max(0, (now - motion.t0) / motion.dur));
+            view.x = motion.from + (motion.to - motion.from) * (t < 0.5 ? 4 * t * t * t : 1 - 4 * (1 - t) ** 3);
+            going = t < 1;
+        }
+        paintPan();
+        if (motion.kind === 'drag') return;
+        if (going) { motion.raf = requestAnimationFrame(step); return; }
+        const then = motion.then;
+        stopPan();
+        if (then) then();
+    }
+    /** Travels to x, then calls `then`; a finger on the floor ends it early. */
+    function panTo(x, dur, then = null) {
+        stopPan();
+        x = clampX(x);
+        if (REDUCED || Math.abs(x - view.x) < 1) { view.x = x; paintPan(); if (then) then(); return; }
+        Object.assign(motion, {from: view.x, to: x, t0: performance.now(), dur, then});
+        run('tween');
+    }
+    /** Stops the room, and brings an item into view if it is not plainly there. */
+    function show(id) {
+        stopPan();
+        const it = L.items[id], x = it.x * view.k, r = (it.s / 2) * view.k;
+        if (x - r < view.x || x + r > view.x + view.w) panTo(x - view.w / 2, 480);
+        else if (view.x !== clampX(view.x)) panTo(view.x, 200);
+    }
+
+    /** Follows the finger; past an edge the room gives less and less. */
+    function dragPan(p, x, t) {
+        const dt = t - p.t;
+        if (dt > 0) p.v = 0.7 * ((p.x - x) / dt) + 0.3 * p.v;
+        p.x = x;
+        p.t = t;
+        const raw = p.from - (x - p.x0), edge = clampX(raw), d = raw - edge;
+        view.x = edge + (d ? (d * 0.55 * view.w) / (view.w + 0.55 * Math.abs(d)) : 0);
+        run('drag');
+    }
+    function startPan(p, x, t) {
+        if (p.id >= 0) itemEls[p.id].classList.remove('pressed');
+        p.id = -1;
+        // One finger pans at a time.
+        for (const o of presses.values()) if (o.pan) return;
+        Object.assign(p, {pan: true, x0: x, x, t, v: 0, from: view.x});
+        run('drag');
+    }
+    function endPan(p, t) {
+        stopPan();
+        // A finger that rested before letting go leaves the room where it is.
+        motion.v = t - p.t > 70 ? 0 : Math.max(-4, Math.min(4, p.v));
+        if (REDUCED) { motion.v = 0; view.x = clampX(view.x); paintPan(); return; }
+        run('glide');
+    }
+
+    /** Where play starts: the view with the most items that fit a box; the first visit starts at the tap it teaches. */
+    function homeX() {
+        const mid = (f) => clampX((f.x0 + f.x1) / 2 - view.w / 2);
+        if (!store.coached && L.mode === 'track' && L.n === 1) {
+            const m = E.moves(st);
+            if (m.length) return clampX(L.items[m[0]].x * view.k - view.w / 2);
+        }
+        let best = view.hi / 2, most = 0;
+        for (const f of fits) {
+            const x = mid(f), n = fits.filter((o) => o.x0 >= x && o.x1 <= x + view.w).length;
+            if (n > most) { most = n; best = x; }
+        }
+        return best;
+    }
+    /** Opening a level: across the whole room to its nearer end, then to where play starts. */
+    function tour() {
+        const home = homeX();
+        const far = home < view.hi / 2 ? view.hi : view.lo, near = view.hi - far;
+        view.x = far;
+        paintPan();
+        const g = gen;
+        touring = true;
+        setTimeout(() => {
+            if (g !== gen || !touring) return;
+            panTo(near, 1150, () => { panTo(home, 520); touring = !!motion.kind; });
+            touring = true;
+        }, 380);
     }
 
     // --- building a board --------------------------------------------------------------
@@ -217,9 +387,12 @@
         els.room.textContent = L.roomName;
         els.floor.dataset.room = L.roomKey;
         document.body.dataset.room = L.roomKey;
+        stopPan();
         buildFloor(!actions.length);
         fit();
         renderDock();
+        markFits();
+        if (REDUCED || fresh || actions.length || view.hi < 1) { view.x = homeX(); paintPan(); } else tour();
         if (st.over === 'won') { ended = true; credit(); showEnd('won', 0); }
         else if (st.over === 'lost') { ended = true; showEnd('lost', 0); }
         else coach();
@@ -242,14 +415,8 @@
             else if (st.above[it.id] > 0) el.classList.add('covered');
             els.items.appendChild(el);
         }
-        if (settle && !REDUCED) {
-            // The pile drops in, bottom layer first.
-            order.forEach((it, k) => {
-                const s = itemEls[it.id].firstChild;
-                s.animate([{transform: 'translateY(-60px) scale(1.12)', opacity: 0}, {transform: 'translateY(6px) scale(.97)', opacity: 1, offset: 0.7}, {transform: 'none', opacity: 1}],
-                    {duration: 420, delay: 120 + k * 22, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'backwards'});
-            });
-        }
+        // The whole room settles in as one layer: a sprite each would be too many for a phone.
+        if (settle && !REDUCED) els.items.animate([{opacity: 0}, {opacity: 1}], {duration: 320, easing: 'ease-out'});
     }
 
     /** Dims what is covered; what just came free lifts a little. */
@@ -263,6 +430,7 @@
                 if (!REDUCED) el.firstChild.animate([{transform: 'none'}, {transform: 'translateY(-14px) scale(1.07)'}, {transform: 'none'}], {duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)'});
             } else if (covered) el.classList.add('covered');
         }
+        markFits();
     }
 
     // --- the dock: shelf, boxes, tray, power-ups ------------------------------------------
@@ -274,22 +442,38 @@
         renderPowers();
     }
 
+    // Boxes on their way to the shelf (the row holds still for them), and where the row rests.
+    let shelving = 0, rowX = 0;
     function renderShelf() {
-        els.shelf.innerHTML = '';
-        els.shelf.style.setProperty('--n', L.queue.length);
+        shelving = 0;
+        els.shelf.innerHTML = '<div class="rail"><div class="row"></div></div><div class="plank"><i></i></div>';
+        const row = els.shelf.querySelector('.row');
         L.queue.forEach((cat, q) => {
             const s = document.createElement('div');
             s.className = 'mini';
             s.dataset.q = q;
             s.style.setProperty('--c', COLOURS[catKey(cat)]);
             s.innerHTML = badgeHTML(cat);
-            els.shelf.appendChild(s);
+            row.appendChild(s);
         });
         paintShelf(true);
+        placeShelf(false);
+    }
+    /** Centred while every box fits; a longer row slides along with the open boxes. The plank fills as boxes close. */
+    function placeShelf(animate) {
+        const rail = els.shelf.querySelector('.rail');
+        if (!rail || !L) return;
+        const row = rail.firstChild, w = rail.clientWidth, full = row.offsetWidth, pitch = full / L.queue.length;
+        const at = st.slots.reduce((m, s) => (s ? Math.min(m, s.box) : m), L.queue.length);
+        const x = full <= w ? (full - w) / 2 : Math.max(0, Math.min(full - w, (at - 2) * pitch));
+        row.style.transition = animate && !REDUCED ? '' : 'none';
+        rowX = x;
+        row.style.transform = `translateX(${-x}px)`;
+        els.shelf.querySelector('.plank i').style.transform = `scaleX(${st.closed / L.queue.length})`;
     }
     /** Open marks follow the boxes standing on screen; done marks are set as a box lands (`toShelf`), or here when redrawn. */
     function paintShelf(redraw) {
-        [...els.shelf.children].forEach((m, q) => {
+        els.shelf.querySelectorAll('.mini').forEach((m, q) => {
             const b = crates.get(q);
             m.classList.toggle('open', redraw ? st.slots.some((s) => s && s.box === q) : !!(b && b.up));
             if (redraw) m.classList.toggle('done', !!st.opened[q] && !st.slots.some((s) => s && s.box === q));
@@ -609,7 +793,11 @@
     /** A closed box shrinks on its way to its place on the shelf and lands with a bounce. */
     async function toShelf(b, q) {
         const mini = els.shelf.querySelector(`[data-q="${q}"]`);
-        const from = b.getBoundingClientRect(), to = mini.getBoundingClientRect();
+        const from = b.getBoundingClientRect(), to = mini.getBoundingClientRect(), g = gen;
+        // The row may still be sliding: aim where it comes to rest.
+        const rail = els.shelf.querySelector('.rail');
+        to.x += rail.getBoundingClientRect().left - rowX - rail.firstChild.getBoundingClientRect().left;
+        shelving++;
         mini.classList.add('pending');
         Object.assign(b.style, {position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, margin: 0});
         els.fly.appendChild(b);
@@ -622,6 +810,7 @@
         b.remove();
         mini.classList.remove('pending');
         mini.classList.add('done');
+        if (g === gen && --shelving === 0) placeShelf(true);
         if (!REDUCED) mini.animate([{transform: 'translateY(-6px) scale(1.25)'}, {transform: 'translateY(2px) scale(.92, 1.08)'}, {transform: 'none'}], {duration: 340, easing: 'cubic-bezier(.3,1.6,.5,1)'});
     }
 
@@ -684,12 +873,16 @@
     const presses = new Map();
     const held = (id) => { for (const p of presses.values()) if (p.id === id) return true; return false; };
 
+    // Whether `itemAt` last found its item beside the point rather than under it.
+    let beside = false;
     /** The item under a point: the top one whose shape is there; in a gap, a free one within a fingertip. */
     function itemAt(cx, cy) {
         const r = els.floor.getBoundingClientRect();
-        const x = (cx - r.left - view.x) / view.k, y = (cy - r.top - view.y) / view.k;
+        const x = (cx - r.left + view.x) / view.k, y = (cy - r.top) / view.k;
+        beside = false;
         for (const it of byZ) if (!st.gone[it.id] && !held(it.id) && E.contains(it, x, y)) return it;
         const reach = REACH_PX / view.k;
+        beside = true;
         for (const it of byZ) {
             if (st.gone[it.id] || held(it.id) || !E.isFree(st, it.id)) continue;
             if (RING.some(([ox, oy]) => E.contains(it, x + ox * reach, y + oy * reach))) return it;
@@ -697,37 +890,65 @@
         return null;
     }
 
+    /**
+     * A press is one finger's: `id` the free item it may take (-1 for none), `under` a covered one.
+     * What it becomes is decided as it moves: from a free item it lifts it; from the floor or a
+     * covered item a sideways move pans; from a gap beside a free item, sideways pans, else it lifts.
+     */
     els.floor.addEventListener('pointerdown', (e) => {
         if (e.button > 0 || !els.end.hidden || ended || moving || !st || st.over) return;
-        const it = itemAt(e.clientX, e.clientY);
-        if (!it) return;
-        if (!E.isFree(st, it.id)) { nudge(it.id); return; }
         Sound.unlock();
+        const v = stopPan();
         try { els.floor.setPointerCapture(e.pointerId); } catch (_) { /* a pointer already gone */ }
-        presses.set(e.pointerId, {id: it.id, x0: e.clientX, y0: e.clientY, ghost: null});
-        itemEls[it.id].classList.add('pressed');
+        // A finger that catches a fast moving room only stops it.
+        const it = v > CATCH ? null : itemAt(e.clientX, e.clientY);
+        const free = !!it && E.isFree(st, it.id);
+        presses.set(e.pointerId, {id: free ? it.id : -1, under: it && !free ? it.id : -1, beside: free && beside, x0: e.clientX, y0: e.clientY, moved: false, pan: false, ghost: null});
+        if (free) itemEls[it.id].classList.add('pressed');
     });
     els.floor.addEventListener('pointermove', (e) => {
         const p = presses.get(e.pointerId);
         if (!p) return;
-        if (!p.ghost && Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) < DRAG_PX) return;
-        if (!p.ghost) lift(p);
+        if (p.pan) { dragPan(p, e.clientX, e.timeStamp); return; }
+        if (!p.ghost) {
+            const dx = Math.abs(e.clientX - p.x0), dy = Math.abs(e.clientY - p.y0);
+            if (dx + dy < DRAG_PX) return;
+            p.moved = true;
+            if (p.id < 0 || (p.beside && dx > dy)) { if (dx > dy) startPan(p, e.clientX, e.timeStamp); return; }
+            lift(p);
+        }
         drag(p, e.clientX, e.clientY);
     });
     els.floor.addEventListener('pointerup', (e) => {
         const p = presses.get(e.pointerId);
         if (!p) return;
         presses.delete(e.pointerId);
+        if (p.pan) { endPan(p, e.timeStamp); return; }
+        // Caught mid spring: let the room finish its way back.
+        if (view.x !== clampX(view.x)) endPan({t: 0}, 1e9);
         if (p.ghost) { drop(p, e.clientX, e.clientY); return; }
-        itemEls[p.id].classList.remove('pressed');
-        act(p.id);
+        if (p.id >= 0) { itemEls[p.id].classList.remove('pressed'); act(p.id); }
+        else if (p.under >= 0 && !p.moved) nudge(p.under);
     });
     els.floor.addEventListener('pointercancel', (e) => {
         const p = presses.get(e.pointerId);
         if (!p) return;
         presses.delete(e.pointerId);
-        springBack(p);
+        if (p.pan) endPan(p, 1e9);
+        else if (p.id >= 0) springBack(p);
     });
+    // Trackpads and wheels pan too.
+    let wheelTimer = 0;
+    els.floor.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (!els.end.hidden || presses.size) return;
+        stopPan();
+        view.x = clampX(view.x + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY));
+        els.pan.classList.add('moving');
+        paintPan();
+        clearTimeout(wheelTimer);
+        wheelTimer = setTimeout(() => { if (!motion.kind) els.pan.classList.remove('moving'); }, 160);
+    }, {passive: false});
 
     /** The finger left its press: the item comes up off the floor, a ghost in its place. */
     function lift(p) {
@@ -806,6 +1027,7 @@
             if (p.hot) p.hot.classList.remove('hot');
             const el = itemEls[p.id];
             if (el) el.classList.remove('pressed', 'lifted');
+            if (p.pan) endPan(p, 1e9);
         }
         presses.clear();
     }
@@ -1023,6 +1245,8 @@
         buildFloor(false);
         renderDock();
         toast(POWERS.undo.name);
+        markFits();
+        show(id);
         const el = itemEls[id];
         if (el && !REDUCED) el.firstChild.animate([{transform: 'translateY(-40px) scale(1.2)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 360, easing: 'cubic-bezier(.3,1.4,.5,1)'});
     }
@@ -1031,6 +1255,7 @@
         if (st.cap > E.TRAY) return;
         store.items.slot--;
         E.addSlot(st);
+        markFits();
         actions.push({t: 'slot'});
         persist();
         const wasLost = ended && !st.over;
@@ -1057,7 +1282,7 @@
     }
     function clearHint() {
         clearTimeout(hintTimer);
-        els.floor.querySelectorAll('.finger').forEach((f) => f.remove());
+        els.pan.querySelectorAll('.finger').forEach((f) => f.remove());
         els.items.querySelectorAll('.it.ring').forEach((e) => e.classList.remove('ring'));
     }
 
@@ -1069,7 +1294,8 @@
         f.innerHTML = FINGER;
         f.dataset.id = id;
         placeFinger(f);
-        els.floor.appendChild(f);
+        els.pan.appendChild(f);
+        show(id);
         itemEls[id].classList.add('ring');
     }
 
@@ -1078,7 +1304,7 @@
         if (store.coached || L.mode !== 'track' || L.n !== 1 || actions.length >= 2 || st.over) return;
         const m = E.moves(st);
         const g = gen;
-        if (m.length) setTimeout(() => { if (g === gen && !store.coached && !st.over && st.taps < 2 && E.isFree(st, m[0])) pointAt(m[0], 'coach'); }, REDUCED ? 0 : 900);
+        if (m.length) setTimeout(() => { if (motion.kind) coach(); else if (g === gen && !store.coached && !st.over && st.taps < 2 && E.isFree(st, m[0])) pointAt(m[0], 'coach'); }, REDUCED ? 0 : 900);
     }
     function coachStep() {
         if (store.coached) return;
@@ -1199,12 +1425,13 @@
         if (e.target.closest('[data-endless]')) go('endless', store.endless);
     });
 
-    // Keys: U undo, H hint, R restart, L levels, ? rules, Enter takes the end button.
+    // Keys: arrows pan, U undo, H hint, R restart, L levels, ? rules, Enter takes the end button.
     document.addEventListener('keydown', (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === 'Escape') { closeSheet(); return; }
         if (!els.sheet.hidden) return;
         if ((e.key === 'Enter' || e.key === ' ') && !els.end.hidden) { e.preventDefault(); const g = els.result.querySelector('.go') || els.end.querySelector('.go'); if (g) g.click(); return; }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { panTo((motion.kind === 'tween' ? motion.to : view.x) + (e.key === 'ArrowLeft' ? -0.6 : 0.6) * view.w, 320); return; }
         const k = e.key.toLowerCase();
         if (k === 'u') usePower('undo');
         else if (k === 'h') usePower('hint');
@@ -1217,18 +1444,19 @@
     else window.addEventListener('resize', () => { fit(); fitShot(); });
 
     open(store.mode, store.mode === 'track' ? store.level : store.endless);
-    // Test hook: the engine state and a way to tap by id (used by the screenshot script).
     // Test hook: the engine state, a tap by id, the item under a screen point, a point that hits
     // an item, recent flight starts (used by tools/neat-taps.mjs and the screenshot script).
     window.__neat = {state: () => st, level: () => L, tap: (id) => act(id), busy: () => els.fly.children.length > 0,
+        view: () => ({...view, still: !motion.kind}), panTo: (x) => { stopPan(); view.x = clampX(x); paintPan(); },
         itemAt: (x, y) => { const it = itemAt(x, y); return it ? it.id : -1; }, trace: () => trace.slice(),
         pointFor: (id) => {
-            const sq = squareOf(L.items[id]);
+            const sq = squareOf(L.items[id]), f = els.floor.getBoundingClientRect();
             let best = null;
             for (let j = 1; j < 12; j++) for (let i = 1; i < 12; i++) {
                 const x = sq.left + (sq.width * i) / 12, y = sq.top + (sq.height * j) / 12;
-                const d = Math.abs(i - 6) + Math.abs(j - 6);
-                if (itemAt(x, y) && itemAt(x, y).id === id && (!best || d < best.d)) best = {x, y, d};
+                if (x < f.left || x > f.right || y < f.top || y > f.bottom) continue;
+                const hit = itemAt(x, y), d = Math.abs(i - 6) + Math.abs(j - 6) + (beside ? 20 : 0);
+                if (hit && hit.id === id && (!best || d < best.d)) best = {x, y, d};
             }
             return best && {x: best.x, y: best.y};
         }};

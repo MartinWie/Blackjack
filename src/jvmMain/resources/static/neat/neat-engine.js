@@ -14,23 +14,23 @@
 (function (root) {
     'use strict';
 
-    const W = 1000, H = 1000;
+    const W = 2640, H = 1000;
     const TRAY = 5;
     const SLOT_MAX = TRAY + 1;
     const TRACK = 100;
     const CATS = ['books', 'dishes', 'toys', 'clothes', 'plants', 'tools', 'stationery', 'bath', 'food', 'shoes'];
     const C = Object.fromEntries(CATS.map((c, i) => [c, i]));
     const SPRITES = 8;
-    // Each room lists its categories, most at home first.
+    // Each room orders all ten categories, most at home first; a board takes the first 7 to 10.
     const ROOMS = [
-        {key: 'bedroom', name: 'Bedroom', levels: 12, cats: ['clothes', 'books', 'shoes', 'toys', 'plants', 'stationery', 'bath']},
-        {key: 'kitchen', name: 'Kitchen', levels: 13, cats: ['dishes', 'food', 'plants', 'tools', 'books', 'bath', 'stationery']},
-        {key: 'study', name: 'Study', levels: 12, cats: ['books', 'stationery', 'dishes', 'plants', 'tools', 'food', 'toys']},
-        {key: 'bathroom', name: 'Bathroom', levels: 13, cats: ['bath', 'clothes', 'plants', 'shoes', 'toys', 'books', 'dishes']},
-        {key: 'kids', name: 'Kids room', levels: 12, cats: ['toys', 'clothes', 'books', 'stationery', 'shoes', 'food', 'bath']},
-        {key: 'garage', name: 'Garage', levels: 13, cats: ['tools', 'shoes', 'toys', 'plants', 'food', 'books', 'clothes']},
-        {key: 'shed', name: 'Garden shed', levels: 12, cats: ['plants', 'tools', 'shoes', 'food', 'dishes', 'clothes', 'toys']},
-        {key: 'attic', name: 'Attic', levels: 13, cats: ['books', 'toys', 'clothes', 'dishes', 'shoes', 'tools', 'stationery']},
+        {key: 'bedroom', name: 'Bedroom', levels: 12, cats: ['clothes', 'books', 'shoes', 'toys', 'plants', 'stationery', 'bath', 'dishes', 'tools', 'food']},
+        {key: 'kitchen', name: 'Kitchen', levels: 13, cats: ['dishes', 'food', 'plants', 'tools', 'books', 'bath', 'stationery', 'toys', 'clothes', 'shoes']},
+        {key: 'study', name: 'Study', levels: 12, cats: ['books', 'stationery', 'dishes', 'plants', 'tools', 'food', 'toys', 'clothes', 'bath', 'shoes']},
+        {key: 'bathroom', name: 'Bathroom', levels: 13, cats: ['bath', 'clothes', 'plants', 'shoes', 'toys', 'books', 'dishes', 'tools', 'stationery', 'food']},
+        {key: 'kids', name: 'Kids room', levels: 12, cats: ['toys', 'clothes', 'books', 'stationery', 'shoes', 'food', 'bath', 'dishes', 'plants', 'tools']},
+        {key: 'garage', name: 'Garage', levels: 13, cats: ['tools', 'shoes', 'toys', 'plants', 'food', 'books', 'clothes', 'dishes', 'stationery', 'bath']},
+        {key: 'shed', name: 'Garden shed', levels: 12, cats: ['plants', 'tools', 'shoes', 'food', 'dishes', 'clothes', 'toys', 'books', 'stationery', 'bath']},
+        {key: 'attic', name: 'Attic', levels: 13, cats: ['books', 'toys', 'clothes', 'dishes', 'shoes', 'tools', 'stationery', 'plants', 'bath', 'food']},
     ];
 
     // --- shapes ---------------------------------------------------------------------------
@@ -46,7 +46,14 @@
             bits[k] = 1;
             cells.push(k % SHAPE, (k / SHAPE) | 0);
         }
-        return {bits, cells: Int16Array.from(cells), n: cells.length / 2};
+        // The circle around the opaque cells, in half cells: two items further apart never overlap.
+        let far = 0, rad = 0;
+        for (let c = 0; c < cells.length; c += 2) {
+            const u = Math.abs(2 * cells[c] + 1 - SHAPE) + 1, v = Math.abs(2 * cells[c + 1] + 1 - SHAPE) + 1;
+            far = Math.max(far, u * u + v * v);
+        }
+        while (rad * rad < far) rad++;
+        return {bits, cells: Int16Array.from(cells), n: cells.length / 2, rad: rad + 1};
     });
     const shapeOf = (it) => SPRITE_SHAPES[it.cat * SPRITES + it.sp];
 
@@ -74,28 +81,36 @@
     }
 
     /**
-     * How many of b's opaque cells a's opaque cells hide (a lying above b), or, with `mark`,
-     * only cells not marked yet, marking them. Cell centres of b go to the floor and into a's grid.
+     * How many of b's opaque cells a's opaque cells hide (a lying above b). With `mark` (b's cells
+     * hidden so far), `fresh` is how many of those are not marked yet; `write` marks them. Gives
+     * up with -1 once `fresh` passes `room`. Cell centres of b go to the floor and into a's grid.
      */
-    function hides(a, b, mark) {
-        const dx0 = a.x - b.x, dy0 = a.y - b.y, reach = ((a.s + b.s) * 181) >> 8;
+    let fresh = 0;
+    function overlap(a, b, mark, write, room = 1e9) {
+        fresh = 0;
+        const N = SHAPE, sa = shapeOf(a), sb = shapeOf(b), cells = sb.cells, bitsA = sa.bits;
+        const dx0 = (a.x - b.x) * 2 * N, dy0 = (a.y - b.y) * 2 * N, reach = sa.rad * a.s + sb.rad * b.s;
         if (dx0 * dx0 + dy0 * dy0 >= reach * reach) return 0;
-        const N = SHAPE, sb = shapeOf(b), bitsA = shapeOf(a).bits;
         const snB = sinDeg(b.rot), csB = cosDeg(b.rot), snA = sinDeg(a.rot), csA = cosDeg(a.rot);
         // Everything in floor units times 2N, so cell centres stay integers.
-        const ox = (b.x - a.x) * 2 * N, oy = (b.y - a.y) * 2 * N;
+        const ox = (b.x - a.x) * 2 * N, oy = (b.y - a.y) * 2 * N, half = N * a.s, cell = 2 * a.s;
         let hit = 0;
         for (let c = 0; c < sb.n; c++) {
-            if (mark && mark[c]) continue;
-            const lx = (2 * sb.cells[2 * c] + 1 - N) * b.s, ly = (2 * sb.cells[2 * c + 1] + 1 - N) * b.s;
+            const lx = (2 * cells[2 * c] + 1 - N) * b.s, ly = (2 * cells[2 * c + 1] + 1 - N) * b.s;
             const wx = ox + ((lx * csB - ly * snB) >> 14), wy = oy + ((lx * snB + ly * csB) >> 14);
-            const ax = (wx * csA + wy * snA) >> 14, ay = (wy * csA - wx * snA) >> 14;
-            const i = Math.floor((ax + N * a.s) / (2 * a.s)), j = Math.floor((ay + N * a.s) / (2 * a.s));
-            if (i < 0 || j < 0 || i >= N || j >= N || !bitsA[j * N + i]) continue;
+            const ax = ((wx * csA + wy * snA) >> 14) + half, ay = ((wy * csA - wx * snA) >> 14) + half;
+            if (ax < 0 || ay < 0) continue;
+            const i = (ax / cell) | 0, j = (ay / cell) | 0;
+            if (i >= N || j >= N || !bitsA[j * N + i]) continue;
             hit++;
-            if (mark) mark[c] = 1;
+            if (mark && !mark[c]) { if (++fresh > room) return -1; if (write) mark[c] = 1; }
         }
         return hit;
+    }
+    /** `overlap`, or with `mark` only the cells not marked yet, marking them. */
+    function hides(a, b, mark) {
+        const all = overlap(a, b, mark, true);
+        return mark ? fresh : all;
     }
 
     // A covers B when it hides at least COVER percent of B; less is a touch, and B stays free.
@@ -103,6 +118,9 @@
     // lies on another or plainly does not, whatever the screen.
     const COVER = 8, TOUCH = 3, CLEAR = 14;
     const covers = (a, b) => a.z > b.z && hides(a, b) * 100 >= COVER * shapeOf(b).n;
+
+    // The furniture along the back wall stays clear of items.
+    const BACK = 90;
 
     /** mulberry32: a seeded stream of 32 bit integers; `int(n)` is uniform in [0, n). */
     function rng(seed) {
@@ -129,30 +147,33 @@
 
     /**
      * The knobs of a level, t from 0 (level 1) to 1000 (level 100), in thousandths.
-     * items: how many; cap: per box; one: chance in 1000 of a single open box (else two);
-     * cats: categories; detour/par: how often and how deep the winning order parks items in
-     * the tray; pile: how often an item lands on another; deep: how often on one of the
-     * latest, which builds stacks; peek: the share of every item (percent) left in sight.
+     * items: how many; cap: per box; kinds: the mixes a board may draw, as
+     * [open boxes, categories] (more kinds than boxes is what makes it hard); detour/par: how often and how deep the winning order parks items in
+     * the tray; piles: how many heaps the room holds; layers: the most items on top of each
+     * other in one; loose: how many in 1000 lie on their own between them; deep: how often an
+     * item lands on the top of its pile, which builds stacks; peek: the share of every item
+     * (percent) left in sight.
      */
     function knobs(t) {
         const cap = t >= 450 ? 4 : 3;
-        const items = 21 + Math.floor(24 * t / 1000);
+        const items = 42 + Math.floor(118 * t / 1000);
         return {
             cap,
             items: items - (items % cap),
-            one: t < 120 ? 0 : 250 + Math.floor(550 * (t - 120) / 880),
-            cats: t < 10 ? 3 : t < 255 ? 4 : t < 600 ? 5 : t < 850 ? 6 : 7,
+            kinds: t < 150 ? [[2, 7], [2, 7], [2, 8]] : t < 450 ? [[2, 7], [3, 9], [3, 10]] : [[2, 7], [3, 8], [3, 9], [3, 10]],
             detour: 80 + Math.floor(520 * t / 1000),
             par: 1 + Math.floor((2 * t + 400) / 1000),
-            pile: 550 + Math.floor(400 * t / 1000),
-            deep: 150 + Math.floor(600 * t / 1000),
+            piles: 3 + Math.floor(3 * t / 1000),
+            layers: 4 + Math.floor(8 * t / 1000),
+            loose: 260 - Math.floor(120 * t / 1000),
+            deep: 300 + Math.floor(400 * t / 1000),
             peek: 45 - Math.floor(15 * t / 1000),
         };
     }
 
     // The board each track level uses out of a few drawn from its seed, picked by the
     // calibration bot so difficulty climbs smoothly. Written by `node tools/neat-check.mjs --tune`.
-    const PICK = 'w055jsl8l22l91djc927knfp2gghiyelmabkqv6020lbt392v0cyq4vfi8bbdx46ep7iu4v11lxuuxmrpfh9baeu14e0u2hwk62j';
+    const PICK = 'o13rd2e0bi9kfir700jiifo4ff2mh6m3nqp5233hiq3l63o7shs75r66h64m2yl6q470gjlffureh27q9qve5cblr8chgrm6cgjs';
 
     function level(n) {
         n = Math.max(1, Math.min(TRACK, n | 0));
@@ -179,9 +200,8 @@
     function build(seed, roomIndex, k0, meta) {
         const r = rng(seed);
         const room = ROOMS[roomIndex];
-        const open = k0.one && r.int(1000) < k0.one ? 1 : 2;
-        // A single open box is the harder board: it mixes fewer kinds.
-        const k = {...k0, open, cats: open === 1 ? (k0.cats >= 7 ? 4 : 3) : k0.cats};
+        const [open, mix] = k0.kinds[r.int(k0.kinds.length)];
+        const k = {...k0, open, cats: mix};
         const cats = room.cats.slice(0, Math.min(k.cats, room.cats.length)).map((c) => C[c]);
         const boxes = k.items / k.cap;
         // Boxes per category, as even as the count allows; the room's own categories get the extras.
@@ -191,7 +211,8 @@
         const items = plan.cats.map((cat, id) => ({id, cat, sp: 0, x: 0, y: 0, s: 0, rot: 0, z: 0}));
         // Sprites first: where an item may lie depends on its shape.
         dress(rng(seed ^ 0x5A17E), items);
-        place(r, items, k);
+        // A layout that finds no legal spot for an item starts over on the same stream.
+        for (let g = 0; !place(r, items, k);) if (++g > 20) throw new Error('no layout');
         const L = {...meta, room: roomIndex, roomKey: room.key, roomName: room.name, cap: k.cap, open: k.open, tray: TRAY, queue, items, cats};
         prepare(L);
         // The par: the deepest tray the winning order needed.
@@ -271,57 +292,97 @@
         return {cats, ids: cats.map((_, i) => i), par: st.peak};
     }
 
+    /** Where the piles stand: spread across the room, by turns nearer the back and the front. */
+    function heaps(r, count) {
+        const span = Math.floor(W / count), flip = r.int(2);
+        return Array.from({length: count}, (_, k) => ({
+            x: span * k + (span >> 1) + r.int((span >> 2) + 1) - (span >> 3),
+            y: ((k + flip) % 2 ? 640 : 460) + r.int(81) - 40,
+            // Some piles draw more items than others.
+            weight: 3 + r.int(3), items: [],
+        }));
+    }
+
     /**
-     * Where each item lies. Placed bottom up (last taken first), each one either on top of
-     * what is there (pile; on one of the latest few when deep, which stacks them) or
-     * anywhere, and only where every item below keeps `peek` percent of itself in sight, so
-     * a buried item always shows what it is, and each one it overlaps it plainly covers or
-     * plainly only touches.
+     * Where each item lies. Placed bottom up (last taken first): most go onto a pile, on its
+     * top item (deep) or beside any other of it, some lie loose between the piles. Only where
+     * every item below keeps `peek` percent of itself in sight, so a buried item always shows
+     * what it is, each one it overlaps it plainly covers or plainly only touches, and no pile
+     * grows past `layers`.
      */
     function place(r, items, k) {
         const n = items.length;
         const placed = [];
-        // Per placed item: which of its cells something above hides, and how many.
-        const hid = new Map();
-        const fair = (a, b) => { const pct = Math.floor(hides(a, b) * 100 / shapeOf(b).n); return pct < TOUCH || pct >= CLEAR; };
-        const keeps = (a, b) => { const h = hid.get(b); return (h.n + hides(a, b, h.mark.slice())) * 100 <= (100 - k.peek) * shapeOf(b).n; };
+        const piles = heaps(r, k.piles);
+        const share = piles.reduce((a, p) => a + p.weight, 0);
+        // The layer `it` would lie on where it is now (1 on the floor), or 0 where it may not lie.
+        const layerAt = (it) => {
+            const half = it.s >> 1;
+            if (it.x < half || it.x > W - half || it.y < half + BACK || it.y > H - half) return 0;
+            let layer = 1;
+            // Latest first: they lie nearest, so a bad spot is found out soonest.
+            for (let q = placed.length - 1; q >= 0; q--) {
+                const p = placed[q], all = overlap(it, p.it, p.mark, false, p.room);
+                if (!all) continue;
+                if (all < 0) return 0;
+                const pct = Math.floor(all * 100 / p.cells);
+                if (pct >= TOUCH && pct < CLEAR) return 0;
+                if (pct >= CLEAR && p.layer >= layer) layer = p.layer + 1;
+                if (layer > k.layers) return 0;
+            }
+            return layer;
+        };
         for (let i = n - 1; i >= 0; i--) {
             const it = items[i];
             it.z = n - i;
-            let ok = false;
-            for (let tries = 0; tries < 80 && !ok; tries++) {
-                it.s = 200 + 2 * r.int(21);
-                it.rot = r.int(51) - 25;
-                const half = it.s >> 1;
-                if (placed.length && r.int(1000) < k.pile) {
-                    const pool = r.int(1000) < k.deep ? Math.min(3, placed.length) : placed.length;
-                    const o = placed[placed.length - 1 - r.int(pool)];
-                    const dx = r.int(2 * it.s + 1) - it.s, dy = r.int(2 * it.s + 1) - it.s;
-                    const d2 = dx * dx + dy * dy, near = Math.floor(it.s * 30 / 100), far = Math.floor(it.s * 80 / 100);
-                    if (d2 < near * near || d2 > far * far) continue;
-                    it.x = o.x + dx; it.y = o.y + dy;
-                } else {
-                    it.x = half + r.int(W - it.s); it.y = half + r.int(H - it.s);
-                }
-                if (it.x < half || it.x > W - half || it.y < half || it.y > H - half) continue;
-                ok = placed.every((p) => fair(it, p) && keeps(it, p));
-            }
-            if (!ok) {
-                // Nowhere on the pile: the spot of a coarse sweep that hides least of what lies below, clear of the band.
-                let best = -1;
-                for (let gy = 0; gy < 8; gy++) for (let gx = 0; gx < 8; gx++) {
-                    const half = it.s >> 1;
-                    const at = {...it, x: half + Math.floor((W - it.s) * gx / 7), y: half + Math.floor((H - it.s) * gy / 7)};
-                    let lost = 0;
-                    for (const p of placed) lost += hides(at, p, hid.get(p).mark.slice()) + (fair(at, p) && keeps(at, p) ? 0 : 100000);
-                    if (best < 0 || lost < best) { best = lost; it.x = at.x; it.y = at.y; }
+            let layer = 0, pile = null;
+            const spin = () => { it.s = 180 + 2 * r.int(21); it.rot = r.int(51) - 25; };
+            if (r.int(1000) < k.loose) {
+                for (let tries = 0; tries < 30 && !layer; tries++) {
+                    spin();
+                    it.x = (it.s >> 1) + r.int(W - it.s); it.y = (it.s >> 1) + BACK + r.int(H - BACK - it.s);
+                    if (layerAt(it) === 1) layer = 1;
                 }
             }
-            for (const p of placed) { const h = hid.get(p); h.n += hides(it, p, h.mark); }
-            hid.set(it, {mark: new Uint8Array(shapeOf(it).n), n: 0});
-            placed.push(it);
+            if (!layer) {
+                let w = r.int(share);
+                pile = piles.find((p) => (w -= p.weight) < 0);
+            }
+            for (let tries = 0; tries < 144 && !layer; tries++) {
+                // A pile with no room left hands the item to the next one.
+                if (tries && tries % 24 === 0) pile = piles[(piles.indexOf(pile) + 1) % piles.length];
+                spin();
+                if (!pile.items.length) { it.x = pile.x; it.y = pile.y; layer = layerAt(it); continue; }
+                const o = pile.high < k.layers && r.int(1000) < k.deep ? pile.top : pile.items[r.int(pile.items.length)];
+                const dx = r.int(2 * it.s + 1) - it.s, dy = r.int(2 * it.s + 1) - it.s;
+                const d2 = dx * dx + dy * dy, near = Math.floor(it.s * 25 / 100), far = Math.floor(it.s * 80 / 100);
+                if (d2 < near * near || d2 > far * far) continue;
+                it.x = o.x + dx; it.y = o.y + dy;
+                // Heaps, not trails: an item stays within reach of its pile's middle.
+                const cx = it.x - pile.x, cy = it.y - pile.y, reach = 130 + 9 * pile.items.length;
+                if (cx * cx + cy * cy > reach * reach) continue;
+                layer = layerAt(it);
+            }
+            if (!layer) {
+                // No pile takes it: the first legal spot of a scattered walk over the whole room.
+                for (let q = 0, g = r.int(26 * 9); q < 26 * 9 && !layer; q++, g = (g + 97) % (26 * 9)) {
+                    it.x = (it.s >> 1) + Math.floor((W - it.s) * (g % 26) / 25);
+                    it.y = (it.s >> 1) + BACK + Math.floor((H - BACK - it.s) * Math.floor(g / 26) / 8);
+                    layer = layerAt(it);
+                }
+                pile = null;
+            }
+            if (!layer) return false;
+            for (const p of placed) p.room -= hides(it, p.it, p.mark);
+            // room: how many more of its cells may be hidden.
+            const cells = shapeOf(it).n;
+            placed.push({it, layer, cells, mark: new Uint8Array(cells), room: Math.floor((100 - k.peek) * cells / 100)});
+            if (pile) {
+                pile.items.push(it);
+                if (!pile.top || layer >= pile.high) { pile.top = it; pile.high = layer; }
+            }
         }
-        return items;
+        return true;
     }
 
     /**
@@ -469,6 +530,8 @@
 
     // --- solving --------------------------------------------------------------------------
 
+    const HINT_NODES = 1500;
+
     /**
      * Free items in the order worth trying: into a box first, then the soonest box's category.
      * Eager: while anything fits a box, only boxing is tried (it costs no tray and only uncovers).
@@ -545,10 +608,28 @@
         return ok ? {taps: path.slice(), nodes} : {taps: null, nodes, exhausted: out};
     }
 
-    /** The Hint: the first tap of a win from here, else the best looking tap. */
+    /** The level's own winning order from here, leaving out what is gone: its first tap if it still wins, else -1. */
+    function ownWay(st) {
+        const c = clone(st);
+        let first = -1;
+        for (const id of st.L.solution) {
+            if (c.gone[id]) continue;
+            if (!tap(c, id)) return -1;
+            if (first < 0) first = id;
+            if (c.over) break;
+        }
+        return c.over === 'won' ? first : -1;
+    }
+
+    /**
+     * The Hint: the first tap of a win from here, else the best looking tap. The level's own order
+     * answers most boards at once; the search's budget keeps the rest quick on a full room.
+     */
     function hint(st) {
         if (st.over) return -1;
-        const s = solve(st, 25000);
+        const own = ownWay(st);
+        if (own >= 0) return own;
+        const s = solve(st, HINT_NODES);
         if (s.taps && s.taps.length) return s.taps[0];
         const m = moves(st);
         return m.length ? m[0] : (free(st)[0] ?? -1);

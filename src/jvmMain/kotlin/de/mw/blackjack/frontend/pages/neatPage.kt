@@ -65,7 +65,14 @@ fun neatPage(): String = buildString {
                     id = "stage"
                     div(classes = "floor") {
                         id = "floor"
-                        div(classes = "items") { id = "items" }
+                        // The wide room, panned sideways as one layer.
+                        div(classes = "pan") {
+                            id = "pan"
+                            div(classes = "items") { id = "items" }
+                        }
+                        div(classes = "side l") { id = "side-l" }
+                        div(classes = "side r") { id = "side-r" }
+                        div(classes = "where") { id = "where"; attributes["aria-hidden"] = "true"; i {} }
                         div(classes = "end") { id = "end"; hidden = true }
                         div(classes = "toast") { id = "toast"; attributes["aria-live"] = "polite" }
                     }

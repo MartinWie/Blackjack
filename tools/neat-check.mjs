@@ -8,14 +8,17 @@ import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 
 import {createHash} from 'node:crypto';
+import {availableParallelism} from 'node:os';
+import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 const require = createRequire(import.meta.url);
 const PATH = new URL('../src/jvmMain/resources/static/neat/neat-engine.js', import.meta.url).pathname;
 const E = require(PATH);
+const SHAPES = new URL('../src/jvmMain/resources/static/neat/neat-shapes.js', import.meta.url).pathname;
 const TUNE = process.argv.includes('--tune');
 const NO_TIMING = !!process.env.NO_TIMING;
 // Fingerprint of all 100 track boards. A generator, rules or PICK change moves it: if the move is
 // meant, run --tune (it writes PICK) and paste the new value here, knowing every saved board resets.
-const GOLDEN = '522c9ffbf55c';
+const GOLDEN = 'e9ea83e0b2b6';
 const RUNS = 48;
 const VARIANTS = 36;
 
@@ -41,17 +44,30 @@ function casual(L, seed) {
 const lossRate = (L, bot) => { let l = 0; for (let k = 0; k < RUNS; k++) if (!bot(L, k * 7919 + L.n * 31 + 1)) l++; return l / RUNS; };
 
 /**
- * The curves, as loss rates. Random tapping loses a tenth of the first five levels, about half
- * by level 30 and most of them from 80. Late on, where random tapping always loses, the casual
- * player sets the grade: never loses the first five, a tenth by 30, about two thirds at the end.
+ * The curves, as loss rates: hard from the start. Random tapping loses at least 60 percent of
+ * level 1, 85 percent by level 20 and nearly always after that (a floor: more is fine). The casual
+ * player sets the grade: loses about 30 percent at level 1, climbing to over 70 percent late.
  */
-const targetR = (n) => (n <= 5 ? 0.1 : 0.1 + 0.8 * ((n - 5) / 95) ** 0.6);
-const targetC = (n) => (n <= 5 ? 0 : 0.7 * ((n - 5) / 95) ** 1.3);
-const misfit = (n, r, c) => Math.abs(r - targetR(n)) + 0.6 * Math.abs(c - targetC(n));
+const floorR = (n) => (n <= 20 ? 0.6 + 0.25 * (n - 1) / 19 : Math.min(0.97, 0.85 + 0.12 * (n - 20) / 10));
+const targetC = (n) => 0.3 + 0.48 * ((n - 1) / 99) ** 0.8;
+const misfit = (n, r, c) => 2 * Math.max(0, floorR(n) - r) + Math.abs(c - targetC(n));
 
-if (TUNE) {
-    let pick = '';
-    for (let n = 1; n <= E.TRACK; n++) {
+/** What the bots say about some levels, spread over worker threads: each worker takes the next level free. */
+async function spread(job, levels) {
+    const out = new Map(), left = levels.slice().reverse();
+    const lanes = Math.max(1, Math.min(8, availableParallelism() - 2));
+    await Promise.all(Array.from({length: lanes}, () => new Promise((done, fail) => {
+        const w = new Worker(new URL(import.meta.url), {workerData: {job}});
+        const next = () => { if (left.length) w.postMessage(left.pop()); else { w.terminate(); done(); } };
+        w.on('message', ({n, res}) => { out.set(n, res); next(); });
+        w.on('error', fail);
+        next();
+    })));
+    return levels.map((n) => out.get(n));
+}
+const JOBS = {
+    /** The candidate board nearest the curve. */
+    tune(n) {
         let best = 0, err = 9;
         for (let v = 0; v < VARIANTS; v++) {
             const L = E.variant(n, v);
@@ -59,38 +75,12 @@ if (TUNE) {
             const e = misfit(n, lossRate(L, random), lossRate(L, casual));
             if (e < err - 1e-9) { err = e; best = v; }
         }
-        pick += best.toString(36);
-        if (n % 10 === 0) console.log(`tuned to level ${n}`);
-    }
-    const src = readFileSync(PATH, 'utf8').replace(/const PICK = '[0-9a-z]*';/, `const PICK = '${pick}';`);
-    writeFileSync(PATH, src);
-    console.log(`PICK written: ${pick}`);
-    process.exit(0);
-}
-
-// --- the engine stays integer and seeded -----------------------------------------------
-const src = readFileSync(PATH, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-const banned = ['Math.random', 'Math.sin', 'Math.cos', 'Math.pow', 'Math.hypot', 'Math.sqrt', 'Math.atan', '**', 'Date.'].filter((w) => src.includes(w));
-check(!banned.length, `the engine uses no float maths, clocks or randomness${banned.length ? `: ${banned.join(', ')}` : ''}`);
-const pickSrc = /const PICK = '([0-9a-z]*)';/.exec(readFileSync(PATH, 'utf8'));
-check(pickSrc && pickSrc[1].length === E.TRACK, `every track level has a calibrated board (${pickSrc ? pickSrc[1].length : 0} of ${E.TRACK})`);
-check(E.ROOMS.reduce((a, r) => a + r.levels, 0) === E.TRACK, `the ${E.ROOMS.length} rooms hold the ${E.TRACK} levels`);
-if (!TUNE) {
-    const golden = createHash('sha256').update(Array.from({length: E.TRACK}, (_, k) => E.stamp(E.level(k + 1))).join(',')).digest('hex').slice(0, 12);
-    check(golden === GOLDEN, `the 100 boards match the golden fingerprint (${golden})`);
-}
-
-// --- covering follows what the eye sees ----------------------------------------------------
-{
-    const S = require(new URL('../src/jvmMain/resources/static/neat/neat-shapes.js', import.meta.url).pathname);
-    const solid = S.masks.map((m) => [...Buffer.from(m, 'base64')].reduce((n, byte) => { for (; byte; byte &= byte - 1) n++; return n; }, 0));
-    check(S.masks.length === E.CATS.length * E.SPRITES && solid.every((n) => n > S.size * S.size / 8),
-        `every sprite has a baked shape (${S.masks.length}, the thinnest ${Math.min(...solid)} of ${S.size * S.size} cells)`);
-    // Every item shows at least 30 percent of itself at the start; each overlapping pair plainly
-    // covers (14 percent or more) or plainly only touches (under 3); hit tests agree with covering.
-    let worst = 1, disagree = 0, unclear = 0;
-    for (let n = 1; n <= E.TRACK; n++) {
-        const L = E.level(n);
+        return best;
+    },
+    /** Covering against what the eye sees: the least of an item in sight, pairs in the unclear band, hit tests that disagree. */
+    shapes(n) {
+        const L = E.level(n), S = require(SHAPES);
+        let worst = 1, disagree = 0, unclear = 0;
         for (const a of L.items) for (const b of L.items) {
             if (a.z <= b.z) continue;
             const pct = (E.hides(a, b) * 100) / E.hides(b, b);
@@ -119,14 +109,76 @@ if (!TUNE) {
         // Far from an item is never on it, however far (no 32 bit wrap).
         const it = L.items[0];
         for (let d = 300; d <= 20000; d += 97) if (E.contains(it, it.x + d, it.y) || E.contains(it, it.x, it.y - d)) { disagree++; break; }
-    }
+        // How deep the piles are: the longest run of items lying on each other, and in how many
+        // places of the room (400 apart) one runs five deep or more.
+        const layer = L.items.map(() => 1), deep = [];
+        for (const it of L.items.slice().sort((a, b) => a.z - b.z)) {
+            L.items.forEach((o) => { if (L.under[it.id].includes(o.id)) layer[it.id] = Math.max(layer[it.id], layer[o.id] + 1); });
+            if (layer[it.id] >= 5 && deep.every((x) => Math.abs(x - it.x) > 400)) deep.push(it.x);
+        }
+        return {worst, disagree, unclear, layers: Math.max(...layer), deep: deep.length};
+    },
+    /** Every bot's loss rate, and random games that ever show two open boxes of a kind. */
+    grade(n) {
+        const L = E.level(n);
+        const twin = (st) => { const c = st.slots.filter(Boolean).map((b) => b.cat); return new Set(c).size !== c.length; };
+        let twins = 0;
+        for (let g = 0; g < 12; g++) {
+            const st = E.start(L), r = E.rng(n * 977 + g);
+            let bad = twin(st);
+            while (!st.over && !bad) { const f = E.free(st); E.tap(st, f[r.int(f.length)]); bad = twin(st); }
+            if (bad) twins++;
+        }
+        return {r: lossRate(L, random), c: lossRate(L, casual), twins};
+    },
+};
+if (!isMainThread) {
+    parentPort.on('message', (n) => parentPort.postMessage({n, res: JOBS[workerData.job](n)}));
+} else await main();
+
+async function main() {
+const TRACK = Array.from({length: E.TRACK}, (_, k) => k + 1);
+if (TUNE) {
+    const pick = (await spread('tune', TRACK)).map((v) => v.toString(36)).join('');
+    const src = readFileSync(PATH, 'utf8').replace(/const PICK = '[0-9a-z]*';/, `const PICK = '${pick}';`);
+    writeFileSync(PATH, src);
+    console.log(`PICK written: ${pick}`);
+    process.exit(0);
+}
+
+// --- the engine stays integer and seeded -----------------------------------------------
+const src = readFileSync(PATH, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+const banned = ['Math.random', 'Math.sin', 'Math.cos', 'Math.pow', 'Math.hypot', 'Math.sqrt', 'Math.atan', '**', 'Date.'].filter((w) => src.includes(w));
+check(!banned.length, `the engine uses no float maths, clocks or randomness${banned.length ? `: ${banned.join(', ')}` : ''}`);
+const pickSrc = /const PICK = '([0-9a-z]*)';/.exec(readFileSync(PATH, 'utf8'));
+check(pickSrc && pickSrc[1].length === E.TRACK, `every track level has a calibrated board (${pickSrc ? pickSrc[1].length : 0} of ${E.TRACK})`);
+check(E.ROOMS.reduce((a, r) => a + r.levels, 0) === E.TRACK, `the ${E.ROOMS.length} rooms hold the ${E.TRACK} levels`);
+{
+    const golden = createHash('sha256').update(Array.from({length: E.TRACK}, (_, k) => E.stamp(E.level(k + 1))).join(',')).digest('hex').slice(0, 12);
+    check(golden === GOLDEN, `the 100 boards match the golden fingerprint (${golden})`);
+}
+
+// --- covering follows what the eye sees ----------------------------------------------------
+{
+    const S = require(SHAPES);
+    const solid = S.masks.map((m) => [...Buffer.from(m, 'base64')].reduce((n, byte) => { for (; byte; byte &= byte - 1) n++; return n; }, 0));
+    check(S.masks.length === E.CATS.length * E.SPRITES && solid.every((n) => n > S.size * S.size / 8),
+        `every sprite has a baked shape (${S.masks.length}, the thinnest ${Math.min(...solid)} of ${S.size * S.size} cells)`);
+    // Every item shows at least 30 percent of itself at the start; each overlapping pair plainly
+    // covers (14 percent or more) or plainly only touches (under 3); hit tests agree with covering.
+    const seen = await spread('shapes', TRACK);
+    const worst = Math.min(...seen.map((x) => x.worst)), sum = (k) => seen.reduce((n, x) => n + x[k], 0);
+    const disagree = sum('disagree'), unclear = sum('unclear');
     check(!unclear, `an item either plainly lies on another or plainly does not${unclear ? ` (${unclear} pairs in between)` : ''}`);
     check(worst >= 0.3, `every item shows at least 30 percent of itself from the start (the least ${(worst * 100).toFixed(0)})`);
+    const late = seen.slice(69), most = Math.max(...seen.map((x) => x.layers));
+    check(most <= 12 && late.every((x) => x.deep >= 3), `piles run up to ${most} layers deep, and from level 70 at least ${Math.min(...late.map((x) => x.deep))} piles run 5 deep or more`);
     check(!disagree, `a tap finds the same shape the covering rule uses${disagree ? ` (${disagree} levels disagree)` : ''}`);
 }
 
 // --- every level: well formed, the same every time, solvable from the start -----------------
-const randomLoss = [], casualLoss = [];
+const grades = await spread('grade', TRACK);
+const randomLoss = grades.map((g) => g.r), casualLoss = grades.map((g) => g.c);
 let unsolved = [], malformed = [], rebuilt = [], slow = 0;
 for (let n = 1; n <= E.TRACK; n++) {
     const L = E.level(n);
@@ -137,7 +189,7 @@ for (let n = 1; n <= E.TRACK; n++) {
     L.queue.forEach((c) => boxes.set(c, (boxes.get(c) || 0) + 1));
     const fits = [...per].every(([c, k]) => k === boxes.get(c) * L.cap);
     const inside = L.items.every((it) => it.x >= it.s / 2 && it.x <= E.W - it.s / 2 && it.y >= it.s / 2 && it.y <= E.H - it.s / 2);
-    if (!fits || !inside || L.items.length < 20 || L.items.length > 45) malformed.push(n);
+    if (!fits || !inside || L.items.length < 40 || L.items.length > 160 || (n >= 70 && L.items.length < 120)) malformed.push(n);
     // The board's own winning order, then the solver on its own.
     const own = E.start(L);
     L.solution.forEach((id) => E.tap(own, id));
@@ -145,11 +197,9 @@ for (let n = 1; n <= E.TRACK; n++) {
     const s = E.solve(E.start(L), 200000);
     slow = Math.max(slow, performance.now() - t0);
     if (own.over !== 'won' || !s.taps) unsolved.push(n);
-    randomLoss.push(lossRate(L, random));
-    casualLoss.push(lossRate(L, casual));
 }
 check(!rebuilt.length, `every level is the same board every time${rebuilt.length ? `; not ${rebuilt.join(', ')}` : ''}`);
-check(!malformed.length, `every level has 20 to 45 items on the floor, a box for every item${malformed.length ? `; not ${malformed.join(', ')}` : ''}`);
+check(!malformed.length, `every level has 40 to 160 items on the floor (120 and more from level 70), a box for every item${malformed.length ? `; not ${malformed.join(', ')}` : ''}`);
 check(!unsolved.length, `every track level is solvable from the start, by its own order and by the solver (slowest ${slow.toFixed(0)} ms)${unsolved.length ? `; not ${unsolved.join(', ')}` : ''}`);
 {
     const bad = [];
@@ -164,38 +214,21 @@ check(!unsolved.length, `every track level is solvable from the start, by its ow
     const rT = tens(randomLoss), cT = tens(casualLoss);
     console.log(`     random tapper loses, by tens: ${rT.map((b) => b.toFixed(2)).join(' ')}`);
     console.log(`     casual player loses, by tens: ${cT.map((b) => b.toFixed(2)).join(' ')}`);
-    console.log(`     random tapper loses levels 1 to 5: ${randomLoss.slice(0, 5).map((b) => b.toFixed(2)).join(' ')}; 26 to 35: ${mean(randomLoss.slice(25, 35)).toFixed(2)}; 80 to 100: ${mean(randomLoss.slice(79)).toFixed(2)}`);
-    check(randomLoss.slice(0, 5).every((r) => r < 0.2), 'random tapping loses under a fifth of levels 1 to 5');
-    check(casualLoss.slice(0, 5).every((r) => r === 0), 'the first five levels cannot be lost by tapping what fits');
-    const mid = mean(randomLoss.slice(25, 35));
-    check(mid >= 0.35 && mid <= 0.65, `random tapping loses about half of levels 26 to 35 (${mid.toFixed(2)})`);
-    const late = mean(randomLoss.slice(79));
-    check(late >= 0.75, `random tapping loses most of levels 80 to 100 (${late.toFixed(2)})`);
-    const grade = rT.map((r, k) => r + cT[k]);
-    check(grade.every((b, k) => k === 0 || b >= grade[k - 1] - 0.03), 'every ten levels are at least as hard as the ten before');
-    const off = [];
-    for (let n = 1; n <= E.TRACK; n++) if (misfit(n, randomLoss[n - 1], casualLoss[n - 1]) > 0.3) off.push(n);
-    check(off.length <= 4, `levels stay near the curve (${off.length} off by more than 0.3${off.length ? `: ${off.join(', ')}` : ''})`);
-    check(cT[9] >= 0.4 && cT[9] <= 0.85, `the last ten are hard but fair for a casual player (loses ${cT[9].toFixed(2)})`);
+    const under = TRACK.filter((n) => randomLoss[n - 1] < floorR(n) - 0.05);
+    check(!under.length, `random tapping loses 60 percent of level 1, 85 by level 20, nearly always after (level 1 ${randomLoss[0].toFixed(2)}, the least from 20 on ${Math.min(...randomLoss.slice(19)).toFixed(2)})${under.length ? `; not ${under.join(', ')}` : ''}`);
+    const first = mean(casualLoss.slice(0, 5)), late = mean(casualLoss.slice(79));
+    check(casualLoss[0] >= 0.2 && casualLoss[0] <= 0.4 && first >= 0.2 && first <= 0.42, `tapping whatever fits loses about 30 percent from the start (level 1 ${casualLoss[0].toFixed(2)}, levels 1 to 5 ${first.toFixed(2)})`);
+    check(late >= 0.7 && late <= 0.9, `and over 70 percent late (levels 80 to 100 ${late.toFixed(2)})`);
+    check(cT.every((c, k) => k === 0 || c >= cT[k - 1] - 0.03), 'every ten levels are at least as hard as the ten before');
+    const off = TRACK.filter((n) => misfit(n, randomLoss[n - 1], casualLoss[n - 1]) > 0.2);
+    check(off.length <= 4, `levels stay near the curve (${off.length} off by more than 0.2${off.length ? `: ${off.join(', ')}` : ''})`);
+    const kinds = TRACK.map((n) => E.level(n).cats.length);
+    check(Math.min(...kinds) >= 6, `every board mixes ${Math.min(...kinds)} to ${Math.max(...kinds)} categories`);
 }
 
 // --- never two open boxes of one kind, whatever the player does ----------------------------
 {
-    let twins = 0, games = 0;
-    const twin = (st) => { const c = st.slots.filter(Boolean).map((b) => b.cat); return new Set(c).size !== c.length; };
-    for (let n = 1; n <= E.TRACK; n++) {
-        const L = E.level(n);
-        for (let g = 0; g < 12; g++) {
-            const st = E.start(L), r = E.rng(n * 977 + g);
-            games++;
-            if (twin(st)) { twins++; continue; }
-            while (!st.over) {
-                const f = E.free(st);
-                E.tap(st, f[r.int(f.length)]);
-                if (twin(st)) { twins++; break; }
-            }
-        }
-    }
+    const twins = grades.reduce((n, g) => n + g.twins, 0), games = E.TRACK * 12;
     check(twins === 0, `no two open boxes share a kind (${games} random games, every level)`);
 }
 
@@ -232,18 +265,18 @@ check(!unsolved.length, `every track level is solvable from the start, by its ow
 {
     // The Hint keeps a solvable board solvable, from anywhere along a casual game.
     let kept = 0, tried = 0, worst = 0;
-    for (const n of [20, 50, 80, 100]) {
+    for (const n of [20, 50, 70, 80, 90, 95, 100]) for (let g = 0; g < 3; g++) {
         const L = E.level(n);
-        const st = E.start(L), r = E.rng(n);
-        for (let step = 0; step < 12 && !st.over; step++) {
-            if (step % 3 === 0 && E.solve(st, 50000).taps) {
-                const t0 = performance.now();
-                const h = E.hint(st);
-                worst = Math.max(worst, performance.now() - t0);
+        const st = E.start(L), r = E.rng(n + g * 131);
+        for (let step = 0; !st.over; step++) {
+            const t0 = performance.now();
+            const h = E.hint(st);
+            worst = Math.max(worst, performance.now() - t0);
+            if (step % 5 === 0 && E.solve(st, 5000).taps) {
                 const c = E.clone(st);
                 E.tap(c, h);
                 tried++;
-                if (c.over === 'won' || E.solve(c, 50000).taps) kept++;
+                if (c.over === 'won' || E.solve(c, 20000).taps) kept++;
             }
             const f = E.free(st), fit = f.filter((id) => E.slotFor(st, L.items[id].cat) >= 0);
             E.tap(st, fit.length ? fit[r.int(fit.length)] : f[r.int(f.length)]);
@@ -253,10 +286,11 @@ check(!unsolved.length, `every track level is solvable from the start, by its ow
     const t0 = performance.now();
     for (let n = 1; n <= 100; n++) E.start(E.level(n));
     const build = (performance.now() - t0) / 100;
-    const fast = build < 15 && worst < 150;
+    const fast = build < 40 && worst < 50;
     if (NO_TIMING) console.log(`     a board builds in ${build.toFixed(1)} ms, the slowest hint took ${worst.toFixed(0)} ms`);
     else check(fast, `a board builds in ${build.toFixed(1)} ms, the slowest hint took ${worst.toFixed(0)} ms`);
 }
 
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log('\nEvery room can be tidied');
+}

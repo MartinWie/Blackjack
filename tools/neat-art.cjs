@@ -1,6 +1,6 @@
 // Builds Neatly's art from the generated sources in ~/Documents/Dev/Git/neat-art-src (not in the repo):
 // the item sheets become one atlas (a row per category in NeatEngine.CATS order, eight sprites each,
-// every item trimmed and centred in its cell, a soft shadow baked under it), the room floors become WebP, the icon becomes PNGs.
+// every item trimmed and centred in its cell, a soft shadow baked under it), the wide room floors (2.64 : 1, as the engine's W x H) become WebP, the icon becomes PNGs.
 // Rerun: node tools/neat-art.cjs [source dir]
 const {chromium} = require('/Users/martinwiechmann/Documents/Dev/Git/MarbleGame/node_modules/playwright');
 const fs = require('fs');
@@ -86,10 +86,10 @@ async function build({srcs, sheets, rooms, CELL, COLS, ROWS}) {
     }
     res['items.webp'] = atlas.toDataURL('image/webp', 0.86);
     for (const r of rooms) {
-        const s = await load(srcs[`scene-${r}.png`]);
-        const c = canvas(720, 1080), g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
-        g.drawImage(s.c, 0, 0, 720, 1080);
-        res[`room-${r}.webp`] = c.toDataURL('image/webp', 0.8);
+        const s = await load(srcs[`wide-${r}.png`]);
+        const c = canvas(2376, 900), g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(s.c, 0, 0, 2376, 900);
+        res[`room-${r}.webp`] = c.toDataURL('image/webp', 0.74);
     }
     const icon = await load(srcs['icon.png']);
     for (const n of [180, 192, 512]) {
@@ -101,7 +101,7 @@ async function build({srcs, sheets, rooms, CELL, COLS, ROWS}) {
 }
 
 (async () => {
-    const files = [...SHEETS.map((s) => s.file), ...ROOMS.map((r) => `scene-${r}.png`), 'icon.png'];
+    const files = [...SHEETS.map((s) => s.file), ...ROOMS.map((r) => `wide-${r}.png`), 'icon.png'];
     const srcs = {};
     for (const f of files) srcs[f] = `data:image/png;base64,${fs.readFileSync(`${SRC}/${f}`).toString('base64')}`;
     const b = await chromium.launch();
