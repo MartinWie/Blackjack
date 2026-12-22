@@ -238,7 +238,7 @@ try {
         const l1 = await layouts();
         const fr = await page.evaluate(() => { const a = window.__fr; window.__fr = null; return a; });
         const slow = fr.filter((d) => d > 25).length, mean = fr.reduce((a, b) => a + b, 0) / fr.length;
-        check(l1 - l0 <= 2 && mean < 18.5 && slow <= fr.length * 0.05, `160 items pan at ${(1000 / mean).toFixed(0)} frames a second on a 4x slowed processor (${slow} of ${fr.length} frames late, ${l1 - l0} layouts)`);
+        check(l1 - l0 <= 2 && mean < 18.5 && slow <= fr.length * 0.05, `${await page.evaluate(() => window.__neat.level().items.length)} items pan at ${(1000 / mean).toFixed(0)} frames a second on a 4x slowed processor (${slow} of ${fr.length} frames late, ${l1 - l0} layouts)`);
         check(await page.evaluate(() => { const e = document.querySelector('.it.covered .sp'); return getComputedStyle(e).filter === 'none' && getComputedStyle(e).backgroundImage.startsWith('url("blob:'); }), 'covered items are dimmed by a baked sheet, not a live filter');
     }
     check(!errors.length, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`);

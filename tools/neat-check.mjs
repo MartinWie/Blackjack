@@ -18,7 +18,7 @@ const TUNE = process.argv.includes('--tune');
 const NO_TIMING = !!process.env.NO_TIMING;
 // Fingerprint of all 100 track boards. A generator, rules or PICK change moves it: if the move is
 // meant, run --tune (it writes PICK) and paste the new value here, knowing every saved board resets.
-const GOLDEN = 'e9ea83e0b2b6';
+const GOLDEN = '6eddd50f87a8';
 const RUNS = 48;
 const VARIANTS = 36;
 
@@ -46,10 +46,10 @@ const lossRate = (L, bot) => { let l = 0; for (let k = 0; k < RUNS; k++) if (!bo
 /**
  * The curves, as loss rates: hard from the start. Random tapping loses at least 60 percent of
  * level 1, 85 percent by level 20 and nearly always after that (a floor: more is fine). The casual
- * player sets the grade: loses about 30 percent at level 1, climbing to over 70 percent late.
+ * player sets the grade: loses about half of level 1, climbing to over 75 percent late.
  */
 const floorR = (n) => (n <= 20 ? 0.6 + 0.25 * (n - 1) / 19 : Math.min(0.97, 0.85 + 0.12 * (n - 20) / 10));
-const targetC = (n) => 0.3 + 0.48 * ((n - 1) / 99) ** 0.8;
+const targetC = (n) => 0.5 + 0.35 * ((n - 1) / 99) ** 0.8;
 const misfit = (n, r, c) => 2 * Math.max(0, floorR(n) - r) + Math.abs(c - targetC(n));
 
 /** What the bots say about some levels, spread over worker threads: each worker takes the next level free. */
@@ -189,7 +189,7 @@ for (let n = 1; n <= E.TRACK; n++) {
     L.queue.forEach((c) => boxes.set(c, (boxes.get(c) || 0) + 1));
     const fits = [...per].every(([c, k]) => k === boxes.get(c) * L.cap);
     const inside = L.items.every((it) => it.x >= it.s / 2 && it.x <= E.W - it.s / 2 && it.y >= it.s / 2 && it.y <= E.H - it.s / 2);
-    if (!fits || !inside || L.items.length < 40 || L.items.length > 160 || (n >= 70 && L.items.length < 120)) malformed.push(n);
+    if (!fits || !inside || L.items.length < 150 || L.items.length > 300 || (n >= 70 && L.items.length < 250)) malformed.push(n);
     // The board's own winning order, then the solver on its own.
     const own = E.start(L);
     L.solution.forEach((id) => E.tap(own, id));
@@ -199,7 +199,7 @@ for (let n = 1; n <= E.TRACK; n++) {
     if (own.over !== 'won' || !s.taps) unsolved.push(n);
 }
 check(!rebuilt.length, `every level is the same board every time${rebuilt.length ? `; not ${rebuilt.join(', ')}` : ''}`);
-check(!malformed.length, `every level has 40 to 160 items on the floor (120 and more from level 70), a box for every item${malformed.length ? `; not ${malformed.join(', ')}` : ''}`);
+check(!malformed.length, `every level has 150 to 300 items on the floor (250 and more from level 70), a box for every item${malformed.length ? `; not ${malformed.join(', ')}` : ''}`);
 check(!unsolved.length, `every track level is solvable from the start, by its own order and by the solver (slowest ${slow.toFixed(0)} ms)${unsolved.length ? `; not ${unsolved.join(', ')}` : ''}`);
 {
     const bad = [];
@@ -217,13 +217,13 @@ check(!unsolved.length, `every track level is solvable from the start, by its ow
     const under = TRACK.filter((n) => randomLoss[n - 1] < floorR(n) - 0.05);
     check(!under.length, `random tapping loses 60 percent of level 1, 85 by level 20, nearly always after (level 1 ${randomLoss[0].toFixed(2)}, the least from 20 on ${Math.min(...randomLoss.slice(19)).toFixed(2)})${under.length ? `; not ${under.join(', ')}` : ''}`);
     const first = mean(casualLoss.slice(0, 5)), late = mean(casualLoss.slice(79));
-    check(casualLoss[0] >= 0.2 && casualLoss[0] <= 0.4 && first >= 0.2 && first <= 0.42, `tapping whatever fits loses about 30 percent from the start (level 1 ${casualLoss[0].toFixed(2)}, levels 1 to 5 ${first.toFixed(2)})`);
-    check(late >= 0.7 && late <= 0.9, `and over 70 percent late (levels 80 to 100 ${late.toFixed(2)})`);
+    check(casualLoss[0] >= 0.4 && casualLoss[0] <= 0.6 && first >= 0.4 && first <= 0.62, `tapping whatever fits loses about half the games from the start (level 1 ${casualLoss[0].toFixed(2)}, levels 1 to 5 ${first.toFixed(2)})`);
+    check(late >= 0.75 && late <= 0.92, `and over 75 percent late (levels 80 to 100 ${late.toFixed(2)})`);
     check(cT.every((c, k) => k === 0 || c >= cT[k - 1] - 0.03), 'every ten levels are at least as hard as the ten before');
     const off = TRACK.filter((n) => misfit(n, randomLoss[n - 1], casualLoss[n - 1]) > 0.2);
     check(off.length <= 4, `levels stay near the curve (${off.length} off by more than 0.2${off.length ? `: ${off.join(', ')}` : ''})`);
     const kinds = TRACK.map((n) => E.level(n).cats.length);
-    check(Math.min(...kinds) >= 6, `every board mixes ${Math.min(...kinds)} to ${Math.max(...kinds)} categories`);
+    check(Math.min(...kinds) >= 9, `every board mixes ${Math.min(...kinds)} to ${Math.max(...kinds)} categories`);
 }
 
 // --- never two open boxes of one kind, whatever the player does ----------------------------
@@ -286,7 +286,7 @@ check(!unsolved.length, `every track level is solvable from the start, by its ow
     const t0 = performance.now();
     for (let n = 1; n <= 100; n++) E.start(E.level(n));
     const build = (performance.now() - t0) / 100;
-    const fast = build < 40 && worst < 50;
+    const fast = build < 60 && worst < 50;
     if (NO_TIMING) console.log(`     a board builds in ${build.toFixed(1)} ms, the slowest hint took ${worst.toFixed(0)} ms`);
     else check(fast, `a board builds in ${build.toFixed(1)} ms, the slowest hint took ${worst.toFixed(0)} ms`);
 }

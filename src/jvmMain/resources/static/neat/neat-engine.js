@@ -83,21 +83,22 @@
     /**
      * How many of b's opaque cells a's opaque cells hide (a lying above b). With `mark` (b's cells
      * hidden so far), `fresh` is how many of those are not marked yet; `write` marks them. Gives
-     * up with -1 once `fresh` passes `room`. Cell centres of b go to the floor and into a's grid.
+     * up with -1 once `fresh` passes `room`. Cell centres of b go to the floor and into a's grid;
+     * `turn` is `turned(b)`, worth keeping for an item that is compared often.
      */
     let fresh = 0;
-    function overlap(a, b, mark, write, room = 1e9) {
+    function overlap(a, b, mark, write, room = 1e9, turn = null) {
         fresh = 0;
-        const N = SHAPE, sa = shapeOf(a), sb = shapeOf(b), cells = sb.cells, bitsA = sa.bits;
+        const N = SHAPE, sa = shapeOf(a), sb = shapeOf(b), bitsA = sa.bits;
         const dx0 = (a.x - b.x) * 2 * N, dy0 = (a.y - b.y) * 2 * N, reach = sa.rad * a.s + sb.rad * b.s;
         if (dx0 * dx0 + dy0 * dy0 >= reach * reach) return 0;
-        const snB = sinDeg(b.rot), csB = cosDeg(b.rot), snA = sinDeg(a.rot), csA = cosDeg(a.rot);
+        const at = turn || turned(b), snA = sinDeg(a.rot), csA = cosDeg(a.rot);
         // Everything in floor units times 2N, so cell centres stay integers.
-        const ox = (b.x - a.x) * 2 * N, oy = (b.y - a.y) * 2 * N, half = N * a.s, cell = 2 * a.s;
+        const ox = (b.x - a.x) * 2 * N, oy = (b.y - a.y) * 2 * N, half = N * a.s, cell = 2 * a.s, far = sa.rad * a.s;
         let hit = 0;
         for (let c = 0; c < sb.n; c++) {
-            const lx = (2 * cells[2 * c] + 1 - N) * b.s, ly = (2 * cells[2 * c + 1] + 1 - N) * b.s;
-            const wx = ox + ((lx * csB - ly * snB) >> 14), wy = oy + ((lx * snB + ly * csB) >> 14);
+            const wx = ox + at[2 * c], wy = oy + at[2 * c + 1];
+            if (wx > far || wx < -far || wy > far || wy < -far) continue;
             const ax = ((wx * csA + wy * snA) >> 14) + half, ay = ((wy * csA - wx * snA) >> 14) + half;
             if (ax < 0 || ay < 0) continue;
             const i = (ax / cell) | 0, j = (ay / cell) | 0;
@@ -107,9 +108,19 @@
         }
         return hit;
     }
+    /** The item's opaque cell centres about its own middle, turned as it lies, in floor units times 2N. */
+    function turned(it) {
+        const N = SHAPE, {cells, n} = shapeOf(it), sn = sinDeg(it.rot), cs = cosDeg(it.rot), out = new Int32Array(2 * n);
+        for (let c = 0; c < n; c++) {
+            const lx = (2 * cells[2 * c] + 1 - N) * it.s, ly = (2 * cells[2 * c + 1] + 1 - N) * it.s;
+            out[2 * c] = (lx * cs - ly * sn) >> 14;
+            out[2 * c + 1] = (lx * sn + ly * cs) >> 14;
+        }
+        return out;
+    }
     /** `overlap`, or with `mark` only the cells not marked yet, marking them. */
-    function hides(a, b, mark) {
-        const all = overlap(a, b, mark, true);
+    function hides(a, b, mark, turn) {
+        const all = overlap(a, b, mark, true, 1e9, turn);
         return mark ? fresh : all;
     }
 
@@ -117,7 +128,7 @@
     // Boards keep every pair out of the band between TOUCH and CLEAR, so an item either plainly
     // lies on another or plainly does not, whatever the screen.
     const COVER = 8, TOUCH = 3, CLEAR = 14;
-    const covers = (a, b) => a.z > b.z && hides(a, b) * 100 >= COVER * shapeOf(b).n;
+    const covers = (a, b, turn) => a.z > b.z && hides(a, b, null, turn) * 100 >= COVER * shapeOf(b).n;
 
     // The furniture along the back wall stays clear of items.
     const BACK = 90;
@@ -155,17 +166,17 @@
      * (percent) left in sight.
      */
     function knobs(t) {
-        const cap = t >= 450 ? 4 : 3;
-        const items = 42 + Math.floor(118 * t / 1000);
+        const cap = 3;
+        const items = 150 + Math.floor(150 * t / 1000);
         return {
             cap,
             items: items - (items % cap),
-            kinds: t < 150 ? [[2, 7], [2, 7], [2, 8]] : t < 450 ? [[2, 7], [3, 9], [3, 10]] : [[2, 7], [3, 8], [3, 9], [3, 10]],
+            kinds: [[3, 9], [3, 10]],
             detour: 80 + Math.floor(520 * t / 1000),
             par: 1 + Math.floor((2 * t + 400) / 1000),
-            piles: 3 + Math.floor(3 * t / 1000),
-            layers: 4 + Math.floor(8 * t / 1000),
-            loose: 260 - Math.floor(120 * t / 1000),
+            piles: 4 + Math.floor(2 * t / 1000),
+            layers: 8 + Math.floor(4 * t / 1000),
+            loose: 80 - Math.floor(30 * t / 1000),
             deep: 300 + Math.floor(400 * t / 1000),
             peek: 45 - Math.floor(15 * t / 1000),
         };
@@ -173,7 +184,7 @@
 
     // The board each track level uses out of a few drawn from its seed, picked by the
     // calibration bot so difficulty climbs smoothly. Written by `node tools/neat-check.mjs --tune`.
-    const PICK = 'o13rd2e0bi9kfir700jiifo4ff2mh6m3nqp5233hiq3l63o7shs75r66h64m2yl6q470gjlffureh27q9qve5cblr8chgrm6cgjs';
+    const PICK = '3s7ni7hli2bf2070br1azfgc830egqctdg3dnwcee78ebze5pgfi2a244a2x1057h7hw002a9u6jkau24bb3183h2a5eo0501692';
 
     function level(n) {
         n = Math.max(1, Math.min(TRACK, n | 0));
@@ -303,6 +314,11 @@
         }));
     }
 
+    // Items further apart than this on either axis never touch: the diagonal of the largest item.
+    const APART = 252;
+    // The scattered walk's grid over the room, for an item no pile takes.
+    const WALK_X = 34, WALK_Y = 13;
+
     /**
      * Where each item lies. Placed bottom up (last taken first): most go onto a pile, on its
      * top item (deep) or beside any other of it, some lie loose between the piles. Only where
@@ -322,7 +338,9 @@
             let layer = 1;
             // Latest first: they lie nearest, so a bad spot is found out soonest.
             for (let q = placed.length - 1; q >= 0; q--) {
-                const p = placed[q], all = overlap(it, p.it, p.mark, false, p.room);
+                const p = placed[q];
+                if (Math.abs(it.x - p.it.x) >= APART || Math.abs(it.y - p.it.y) >= APART) continue;
+                const all = overlap(it, p.it, p.mark, false, p.room, p.turn);
                 if (!all) continue;
                 if (all < 0) return 0;
                 const pct = Math.floor(all * 100 / p.cells);
@@ -336,7 +354,7 @@
             const it = items[i];
             it.z = n - i;
             let layer = 0, pile = null;
-            const spin = () => { it.s = 180 + 2 * r.int(21); it.rot = r.int(51) - 25; };
+            const spin = () => { it.s = 146 + 2 * r.int(17); it.rot = r.int(51) - 25; };
             if (r.int(1000) < k.loose) {
                 for (let tries = 0; tries < 30 && !layer; tries++) {
                     spin();
@@ -359,24 +377,24 @@
                 if (d2 < near * near || d2 > far * far) continue;
                 it.x = o.x + dx; it.y = o.y + dy;
                 // Heaps, not trails: an item stays within reach of its pile's middle.
-                const cx = it.x - pile.x, cy = it.y - pile.y, reach = 130 + 9 * pile.items.length;
+                const cx = it.x - pile.x, cy = it.y - pile.y, reach = Math.min(430, 130 + 7 * pile.items.length);
                 if (cx * cx + cy * cy > reach * reach) continue;
                 layer = layerAt(it);
             }
             if (!layer) {
                 // No pile takes it: the first legal spot of a scattered walk over the whole room.
-                for (let q = 0, g = r.int(26 * 9); q < 26 * 9 && !layer; q++, g = (g + 97) % (26 * 9)) {
-                    it.x = (it.s >> 1) + Math.floor((W - it.s) * (g % 26) / 25);
-                    it.y = (it.s >> 1) + BACK + Math.floor((H - BACK - it.s) * Math.floor(g / 26) / 8);
+                for (let q = 0, g = r.int(WALK_X * WALK_Y); q < WALK_X * WALK_Y && !layer; q++, g = (g + 97) % (WALK_X * WALK_Y)) {
+                    it.x = (it.s >> 1) + Math.floor((W - it.s) * (g % WALK_X) / (WALK_X - 1));
+                    it.y = (it.s >> 1) + BACK + Math.floor((H - BACK - it.s) * Math.floor(g / WALK_X) / (WALK_Y - 1));
                     layer = layerAt(it);
                 }
                 pile = null;
             }
             if (!layer) return false;
-            for (const p of placed) p.room -= hides(it, p.it, p.mark);
+            for (const p of placed) p.room -= hides(it, p.it, p.mark, p.turn);
             // room: how many more of its cells may be hidden.
             const cells = shapeOf(it).n;
-            placed.push({it, layer, cells, mark: new Uint8Array(cells), room: Math.floor((100 - k.peek) * cells / 100)});
+            placed.push({it, layer, cells, turn: turned(it), mark: new Uint8Array(cells), room: Math.floor((100 - k.peek) * cells / 100)});
             if (pile) {
                 pile.items.push(it);
                 if (!pile.top || layer >= pile.high) { pile.top = it; pile.high = layer; }
@@ -408,9 +426,10 @@
         const n = L.items.length;
         L.under = L.items.map(() => []);
         L.over = new Array(n).fill(0);
+        const turns = L.items.map(turned);
         for (let a = 0; a < n; a++) {
             for (let b = 0; b < n; b++) {
-                if (a === b || !covers(L.items[a], L.items[b])) continue;
+                if (a === b || !covers(L.items[a], L.items[b], turns[b])) continue;
                 L.under[a].push(b);
                 L.over[b]++;
             }

@@ -126,7 +126,7 @@ what a change needs to know.
   only plays it back (Undo is a replay of the saved actions, save `neat.v1`). A tap's flight never
   waits for box changes (they play on a track per slot); `node tools/neat-taps.mjs` (Playwright,
   not part of the release checks) proves eight taps 60 ms apart, dragging and panning.
-  The floor is about three screens wide and holds up to 160 items: the room is one layer moved by
+  The floor is about three screens wide and holds 150 to 300 items: the room is one layer moved by
   one transform (`paintPan`), and nothing in the pan loop may read layout or animate per item.
 - **Schwarzer Peter is hidden information, so the server decides everything**: it deals,
   validates every draw and sends each phone only its own hand plus counts (`PeterRoom.snapshot`;
