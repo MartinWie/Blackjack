@@ -45,7 +45,10 @@ what a change needs to know.
   `input.css` for the Tailwind pages). iPhone Safari draws a tab under its status bar, blurred,
   and reports no inset for it, so `--top` is at least 62px there. Headers, HUDs, sheets and
   toasts start at `var(--top)`, never at a fixed few pixels. iOS 27 starts the page below the bar
-  instead, which leaves those 62px empty: let the scene fill them, as Neatly's room does. `html { touch-action:
+  instead, which leaves those 62px empty: let the scene fill them, as Neatly's room does.
+  On the Home Screen iOS blurs about 38px past the bar, and a game opened from the launcher's icon
+  (`black-translucent`, stored when the icon is added) gets a page too short by the inset: see the
+  standalone block in `neat.css`. `html { touch-action:
   manipulation }` and the pinch block in `sw-register.js` keep iOS from zooming a game.
 - **Every game has a dev twin**: `GAME=<game> PORT=<p> node tools/game-dev-server.mjs` serves
   `tools/<game>-dev.html` with `static/` from source, no jar. A markup change in `<game>Page.kt`

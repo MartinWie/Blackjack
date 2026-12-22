@@ -61,7 +61,7 @@ Events, in order: `box {id, slot, box}`, `tray {id, at}`, `close {slot, box}`, `
 - A win credits the next level and always leads forward: after level 100, endless rooms.
 - The room fills the page from its top edge down to the dock, edge to edge; its width follows its height. The buttons float over it at `--top`, and the items start at `view.y` (the same height): the generator leaves the top tenth free, so no item starts under a button. In landscape the buttons sit in the side column and `view.y` is 0.
 - The shelf is centred while every box fits, else it slides along with the open boxes; the bar under the level number fills green as boxes close.
-- Layout: `html` has a solid background (the floor tone, never white) and `body` is pinned to the viewport (`position: fixed; inset: 0`) with `.app` at `height: 100%`, so the document can never be taller than the window and Safari never scrolls the HUD under its status bar.
+- Layout: `html` has a solid background (the floor tone, never white) and `body` is pinned to the viewport (`position: fixed; inset: 0`) with `.app` at `height: 100%`, so the document can never be taller than the window and Safari never scrolls the HUD under its status bar. On the iPhone Home Screen `html` is taller by the top inset (at most `100lvh`), which iOS leaves out of the page's height, and `--top` clears the blur below the status bar.
 - The dock is one row of boxes, then the tray with the three power-ups beside it. An extra slot shrinks the wells rather than widening the tray.
 - A finished board's card (won or lost) replaces the dock and shelf, and may stand taller than them; a won floor shows the before photo of the whole room, centred.
 - Power-ups only come from the shared gift drop (`Gift.show`, 1 in 7 after a win).
