@@ -18,7 +18,7 @@ const TUNE = process.argv.includes('--tune');
 const NO_TIMING = !!process.env.NO_TIMING;
 // Fingerprint of all 100 track boards. A generator, rules or PICK change moves it: if the move is
 // meant, run --tune (it writes PICK) and paste the new value here, knowing every saved board resets.
-const GOLDEN = '6eddd50f87a8';
+const GOLDEN = '5483a9843742';
 const RUNS = 48;
 const VARIANTS = 36;
 
@@ -189,7 +189,7 @@ for (let n = 1; n <= E.TRACK; n++) {
     L.queue.forEach((c) => boxes.set(c, (boxes.get(c) || 0) + 1));
     const fits = [...per].every(([c, k]) => k === boxes.get(c) * L.cap);
     const inside = L.items.every((it) => it.x >= it.s / 2 && it.x <= E.W - it.s / 2 && it.y >= it.s / 2 && it.y <= E.H - it.s / 2);
-    if (!fits || !inside || L.items.length < 150 || L.items.length > 300 || (n >= 70 && L.items.length < 250)) malformed.push(n);
+    if (!fits || !inside || L.items.length < 180 || L.items.length > 360 || (n >= 70 && L.items.length < 300)) malformed.push(n);
     // The board's own winning order, then the solver on its own.
     const own = E.start(L);
     L.solution.forEach((id) => E.tap(own, id));
@@ -199,7 +199,7 @@ for (let n = 1; n <= E.TRACK; n++) {
     if (own.over !== 'won' || !s.taps) unsolved.push(n);
 }
 check(!rebuilt.length, `every level is the same board every time${rebuilt.length ? `; not ${rebuilt.join(', ')}` : ''}`);
-check(!malformed.length, `every level has 150 to 300 items on the floor (250 and more from level 70), a box for every item${malformed.length ? `; not ${malformed.join(', ')}` : ''}`);
+check(!malformed.length, `every level has 180 to 360 items on the floor (300 and more from level 70), a box for every item${malformed.length ? `; not ${malformed.join(', ')}` : ''}`);
 check(!unsolved.length, `every track level is solvable from the start, by its own order and by the solver (slowest ${slow.toFixed(0)} ms)${unsolved.length ? `; not ${unsolved.join(', ')}` : ''}`);
 {
     const bad = [];
@@ -286,7 +286,7 @@ check(!unsolved.length, `every track level is solvable from the start, by its ow
     const t0 = performance.now();
     for (let n = 1; n <= 100; n++) E.start(E.level(n));
     const build = (performance.now() - t0) / 100;
-    const fast = build < 60 && worst < 50;
+    const fast = build < 80 && worst < 50;
     if (NO_TIMING) console.log(`     a board builds in ${build.toFixed(1)} ms, the slowest hint took ${worst.toFixed(0)} ms`);
     else check(fast, `a board builds in ${build.toFixed(1)} ms, the slowest hint took ${worst.toFixed(0)} ms`);
 }

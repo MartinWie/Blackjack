@@ -392,7 +392,7 @@ While working on it, `GAME=heist PORT=8130 node tools/game-dev-server.mjs`.
 ## Neatly
 
 A cozy tidy up puzzle. A room is about three phone screens wide (swipe sideways to pan) and
-its floor holds 150 to 300 items in deep piles; only an item with nothing on it can be taken, and covered ones are dimmed. What lies
+its floor holds 180 to 360 items in deep piles; only an item with nothing on it can be taken, and covered ones are dimmed. What lies
 on what follows the sprites' real shapes. Two or three open boxes sit below, each asking for one category (books, dishes, toys, clothes, plants, tools,
 stationery, bath, food, shoes) and taking 3 items, later 4. A tapped (or dragged) item
 flies into its open box, or into a tray of 5 slots when its box is not open yet; a full box

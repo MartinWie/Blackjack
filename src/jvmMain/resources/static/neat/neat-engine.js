@@ -167,7 +167,7 @@
      */
     function knobs(t) {
         const cap = 3;
-        const items = 150 + Math.floor(150 * t / 1000);
+        const items = 180 + Math.floor(180 * t / 1000);
         return {
             cap,
             items: items - (items % cap),
@@ -184,7 +184,7 @@
 
     // The board each track level uses out of a few drawn from its seed, picked by the
     // calibration bot so difficulty climbs smoothly. Written by `node tools/neat-check.mjs --tune`.
-    const PICK = '3s7ni7hli2bf2070br1azfgc830egqctdg3dnwcee78ebze5pgfi2a244a2x1057h7hw002a9u6jkau24bb3183h2a5eo0501692';
+    const PICK = '5919h1bgnbl9v22hhh112zduf0j1f535y9o2td90de5s10cd5tw148a1rrq090lg37h1xaned930l6e69l19cr39bc6aoped5347';
 
     function level(n) {
         n = Math.max(1, Math.min(TRACK, n | 0));
@@ -315,9 +315,9 @@
     }
 
     // Items further apart than this on either axis never touch: the diagonal of the largest item.
-    const APART = 252;
+    const APART = 202;
     // The scattered walk's grid over the room, for an item no pile takes.
-    const WALK_X = 34, WALK_Y = 13;
+    const WALK_X = 42, WALK_Y = 16;
 
     /**
      * Where each item lies. Placed bottom up (last taken first): most go onto a pile, on its
@@ -354,7 +354,7 @@
             const it = items[i];
             it.z = n - i;
             let layer = 0, pile = null;
-            const spin = () => { it.s = 146 + 2 * r.int(17); it.rot = r.int(51) - 25; };
+            const spin = () => { it.s = 116 + 2 * r.int(14); it.rot = r.int(51) - 25; };
             if (r.int(1000) < k.loose) {
                 for (let tries = 0; tries < 30 && !layer; tries++) {
                     spin();
@@ -377,7 +377,7 @@
                 if (d2 < near * near || d2 > far * far) continue;
                 it.x = o.x + dx; it.y = o.y + dy;
                 // Heaps, not trails: an item stays within reach of its pile's middle.
-                const cx = it.x - pile.x, cy = it.y - pile.y, reach = Math.min(430, 130 + 7 * pile.items.length);
+                const cx = it.x - pile.x, cy = it.y - pile.y, reach = Math.min(430, 105 + 5 * pile.items.length);
                 if (cx * cx + cy * cy > reach * reach) continue;
                 layer = layerAt(it);
             }

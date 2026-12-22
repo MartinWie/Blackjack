@@ -4,11 +4,16 @@
 
 @layer base {
     /* Clearance below the status bar. iPhone Safari draws a tab under its status bar, blurred,
-       and reports no inset for it; a page on the Home Screen gets the real inset. */
+       and reports no inset for it. */
     :root { --top: max(0.75rem, env(safe-area-inset-top)); }
     @supports (-webkit-touch-callout: none) {
         @media (orientation: portrait) and (max-width: 600px) { :root { --top: max(62px, calc(env(safe-area-inset-top) + 10px)); } }
-        @media (display-mode: standalone) { :root { --top: max(0.75rem, env(safe-area-inset-top)); } }
+        /* On the Home Screen iOS blurs the page about 38px past the status bar. Opened from the
+           launcher's icon the page also lies under that bar, and is too short by the bar's height. */
+        @media (display-mode: standalone) {
+            :root { --top: calc(env(safe-area-inset-top) + 38px); }
+            html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+        }
     }
     html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body {

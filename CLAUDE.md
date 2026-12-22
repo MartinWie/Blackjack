@@ -47,8 +47,8 @@ what a change needs to know.
   toasts start at `var(--top)`, never at a fixed few pixels. iOS 27 starts the page below the bar
   instead, which leaves those 62px empty: let the scene fill them, as Neatly's room does.
   On the Home Screen iOS blurs about 38px past the bar, and a game opened from the launcher's icon
-  (`black-translucent`, stored when the icon is added) gets a page too short by the inset: see the
-  standalone block in `neat.css`. `html { touch-action:
+  (`black-translucent`, stored when the icon is added) gets a page too short by the inset. The
+  `display-mode: standalone` block in every game's CSS and `input.css` handles both; a new game needs it. `html { touch-action:
   manipulation }` and the pinch block in `sw-register.js` keep iOS from zooming a game.
 - **Every game has a dev twin**: `GAME=<game> PORT=<p> node tools/game-dev-server.mjs` serves
   `tools/<game>-dev.html` with `static/` from source, no jar. A markup change in `<game>Page.kt`
@@ -126,7 +126,7 @@ what a change needs to know.
   only plays it back (Undo is a replay of the saved actions, save `neat.v1`). A tap's flight never
   waits for box changes (they play on a track per slot); `node tools/neat-taps.mjs` (Playwright,
   not part of the release checks) proves eight taps 60 ms apart, dragging and panning.
-  The floor is about three screens wide and holds 150 to 300 items: the room is one layer moved by
+  The floor is about three screens wide and holds 180 to 360 items: the room is one layer moved by
   one transform (`paintPan`), and nothing in the pan loop may read layout or animate per item.
 - **Schwarzer Peter is hidden information, so the server decides everything**: it deals,
   validates every draw and sends each phone only its own hand plus counts (`PeterRoom.snapshot`;
